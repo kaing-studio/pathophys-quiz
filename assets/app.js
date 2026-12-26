@@ -450,6 +450,15 @@
     if (curKey === _v2LastRenderedKey) return;
     _v2LastRenderedKey = curKey;
     clearV2Focus();
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => clearV2Focus());
+    }
+    const optsWrap = document.getElementById("quizOptions");
+    if (optsWrap) {
+      optsWrap.classList.add("v2-suppress-hover");
+      const releaseHover = () => optsWrap.classList.remove("v2-suppress-hover");
+      document.addEventListener("pointermove", releaseHover, { once: true, passive: true });
+    }
     const qc = document.getElementById("questionCard");
     if (qc) {
       qc.classList.remove("v2-card-enter");
@@ -567,6 +576,7 @@
         '<span class="hero-ring-label">全科掌握度</span>' +
         '<span class="hero-ring-num">' + masteredCount + ' / ' + totalCount + ' 题</span>' +
       '</div>';
+    syncV2DemoLabels();
   }
 
   function scrollQuizArenaTop() {
@@ -2736,8 +2746,8 @@
     }
     const key = normalizeCloudKey(passphraseOverride !== null ? passphraseOverride : (state.cloudSync && state.cloudSync.key) || "");
     if (!key) return false;
-    if (key.length < 4 || key.length > 56) {
-      if (!silent) showToast("同步口令长度需为 4~56 个字符");
+    if (key.length < 4 || key.length > 50) {
+      if (!silent) showToast("同步口令长度需为 4~50 个字符");
       return false;
     }
     if (isCloudSyncing) return false;
