@@ -1228,7 +1228,7 @@ textarea {
 
 .bank-filters {
   display: grid;
-  grid-template-columns: 2.2fr 1fr 1.2fr 1fr;
+  grid-template-columns: 1.85fr 0.95fr 1.15fr 1.05fr 0.9fr;
   gap: 10px;
 }
 
@@ -2813,5 +2813,218 @@ textarea {
   .edition-pill .ep-cnt {
     font-size: 0.68rem;
     padding: 0 5px;
+  }
+}
+
+/* ==================== 病理生理学专属：按题型专项筛选条 ==================== */
+.qtype-bar {
+  margin-top: 10px;
+  padding: 10px 15px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+
+.qtype-bar-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.qtype-bar-title {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.qtype-bar-hint {
+  font-size: 0.79rem;
+  line-height: 1.4;
+}
+
+.qtype-pills {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.qtype-pill {
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  color: var(--text-secondary);
+  padding: 5px 11px;
+  border-radius: 8px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: background 0.16s, color 0.16s, border-color 0.16s, box-shadow 0.16s;
+}
+
+.qtype-pill:hover {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+
+.qtype-pill.active {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent);
+  box-shadow: var(--shadow-sm);
+}
+
+.qtype-pill.is-empty {
+  opacity: 0.52;
+}
+
+.qtype-pill .qt-cnt {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+
+.qtype-pill.active .qt-cnt {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+.quiz-subtype-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 14px;
+  padding: 9px 12px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.quiz-subtype-label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.quiz-subtype-pill-list {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@media (max-width: 1040px) {
+  .bank-filters {
+    grid-template-columns: 1fr 1fr;
+  }
+  .bank-filters .search-box {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 640px) {
+  .qtype-bar {
+    margin-top: 8px;
+    padding: 9px 11px;
+    gap: 8px;
+    max-width: 100%;
+    overflow: hidden;
+  }
+  .qtype-bar-head {
+    width: 100%;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+  .qtype-bar-hint {
+    font-size: 0.73rem;
+    white-space: normal;
+  }
+  .qtype-pills {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .qtype-bar .qtype-pill {
+    min-width: 0;
+    justify-content: space-between;
+    padding: 6px 7px;
+    font-size: 0.73rem;
+    line-height: 1.25;
+    gap: 3px;
+    letter-spacing: -0.01em;
+    overflow: hidden;
+  }
+  .qtype-bar .qtype-pill .qt-cnt,
+  .quiz-subtype-pill-list .qtype-pill .qt-cnt {
+    font-size: 0.65rem;
+    padding: 0 5px;
+    flex-shrink: 0;
+  }
+  .quiz-subtype-strip {
+    padding: 8px 9px;
+    margin-bottom: 12px;
+    gap: 6px;
+  }
+  .quiz-subtype-pill-list {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .quiz-subtype-pill-list .qtype-pill:first-child {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+  .quiz-subtype-pill-list .qtype-pill {
+    min-width: 0;
+    justify-content: space-between;
+    padding: 6px 6px;
+    font-size: 0.71rem;
+    line-height: 1.25;
+    gap: 3px;
+    letter-spacing: -0.015em;
+    overflow: hidden;
+  }
+  .bank-filters {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 380px) {
+  .quiz-subtype-strip {
+    padding: 7px 6px;
+  }
+  .quiz-subtype-pill-list {
+    gap: 4px;
+  }
+  .quiz-subtype-pill-list .qtype-pill {
+    padding: 5px 5px;
+    font-size: 0.67rem;
+    gap: 2px;
+  }
+  .quiz-subtype-pill-list .qtype-pill .qt-cnt {
+    font-size: 0.62rem;
+    padding: 0 4px;
   }
 }

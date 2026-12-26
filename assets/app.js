@@ -195,6 +195,7 @@
       else if (scope === "ed2") hintEl.textContent = `已切至第 2 版小绿本（含 B 型配伍共 ${cntEd2} 题，重合题共享进度）`;
       else hintEl.textContent = `两版合并去重共 ${cntBoth} 题（重合题共享进度，切换不重复刷）`;
     }
+    syncSubtypeControls();
   }
 
   function setEditionScope(nextScope, silent = false) {
@@ -333,6 +334,180 @@
       case: "病例题"
     };
     return map[subtype] || "选择题";
+  }
+
+  // 病理生理学专属：精细题型判定（A1 / A2 / A3·A4 / B 型配伍 / 多选）
+  function getItemExamType(item) {
+    if (!item || item.kind !== "choice") return "";
+    const tags = Array.isArray(item.tags) ? item.tags.map((t) => String(t || "").trim()) : [];
+    const id = String(item.id || "");
+    if (tags.includes("B型题") || id.startsWith("rw2b-")) return "b";
+    if (tags.includes("A3/A4型题") || tags.includes("A3型题") || tags.includes("A4型题")) return "a34";
+    if (tags.includes("A2型题")) return "a2";
+    if (tags.includes("A1型题")) return "a1";
+    if (item.subtype === "multiple" || (Array.isArray(item.answer) && item.answer.length > 1)) return "multiple";
+    if (item.subtype === "case") return "a2";
+    return "a1";
+  }
+
+  function itemMatchesSubtypeFilter(item, filterVal) {
+    if (!filterVal || filterVal === "ALL") return true;
+    if (!item || item.kind !== "choice") return false;
+    const t = getItemExamType(item);
+    if (filterVal === "a234b") return t === "a2" || t === "a34" || t === "b";
+    if (filterVal === "a1") return t === "a1";
+    if (filterVal === "b") return t === "b";
+    if (filterVal === "a234") return t === "a2" || t === "a34";
+    if (filterVal === "a2") return t === "a2";
+    if (filterVal === "a34") return t === "a34";
+    if (filterVal === "multiple") return item.subtype === "multiple" || (Array.isArray(item.answer) && item.answer.length > 1);
+    return item.subtype === filterVal;
+  }
+
+  function itemExamTypeLabel(item) {
+    if (!item || item.kind !== "choice") return "选择题";
+    const t = getItemExamType(item);
+    const map = {
+      a1: "A1 型单选",
+      a2: "A2 病例单选",
+      a34: "A3/A4 病例组",
+      b: "B 型配伍",
+      multiple: "多选题"
+    };
+    return map[t] || subtypeLabel(item.subtype);
+  }
+
+  function subtypeFilterLabel(filterVal) {
+    const map = {
+      ALL: "全部题型",
+      a234b: "仅刷 A2/A3/A4/B",
+      a1: "仅刷 A1",
+      b: "仅刷 B 型题",
+      a234: "仅刷 A2/A3/A4",
+      multiple: "仅刷多选题"
+    };
+    return map[filterVal] || "全部题型";
+  }
+
+  function countExamTypes(choices) {
+    const res = { ALL: choices.length, a234b: 0, a1: 0, b: 0, a234: 0, multiple: 0 };
+    for (const it of choices) {
+      const t = getItemExamType(it);
+      if (t === "a1") res.a1 += 1;
+      else if (t === "b") {
+        res.b += 1;
+        res.a234b += 1;
+      } else if (t === "a2" || t === "a34") {
+        res.a234 += 1;
+        res.a234b += 1;
+      } else if (t === "multiple") {
+        res.multiple += 1;
+      }
+    }
+    return res;
+  }
+
+  function syncSubtypeControls() {
+    const scopedAll = getAllItems();
+    const scopedChoices = scopedAll.filter((i) => i.kind === "choice");
+    const scopedFlashcards = scopedAll.filter((i) => i.kind === "flashcard");
+    const versionCounts = countExamTypes(scopedChoices);
+
+    // 1. 总览页「按题型专攻」实时题数与空项提示
+    const dashCountIds = {
+      a234b: "cntQtA234b",
+      a1: "cntQtA1",
+      b: "cntQtB",
+      a234: "cntQtA234"
+    };
+    Object.entries(dashCountIds).forEach(([key, elId]) => {
+      const el = document.getElementById(elId);
+      if (el) el.textContent = versionCounts[key];
+    });
+    document.querySelectorAll("#qtypeQuickBar .qtype-pill").forEach((btn) => {
+      const qt = btn.dataset.qtype;
+      const cnt = versionCounts[qt] || 0;
+      btn.classList.toggle("is-empty", cnt === 0);
+      if (qt === "b" && cnt === 0 && state.editionScope === "ed3") {
+        btn.title = "第 3 版小绿本不含 B 型配伍题，切换为「两版合并」或「仅第 2 版」可刷 136 题";
+      } else {
+        btn.title = `${subtypeFilterLabel(qt)}（当前版本共 ${cnt} 题）`;
+      }
+    });
+
+    // 2. 自测页「题型筛选」下拉框与快捷胶囊（联动当前版本 + 所选章节）
+    const chapterEl = document.getElementById("quizChapter");
+    const selChapter = chapterEl ? chapterEl.value : "ALL";
+    const quizPool = selChapter && selChapter !== "ALL"
+      ? scopedChoices.filter((i) => i.chapter === selChapter)
+      : scopedChoices;
+    const quizCounts = countExamTypes(quizPool);
+
+    const subtypeEl = document.getElementById("quizSubtype");
+    const curSubtype = subtypeEl ? subtypeEl.value : "ALL";
+    if (subtypeEl) {
+      const baseOptions = [
+        { value: "ALL", label: `全部题型（${quizCounts.ALL} 题）` },
+        { value: "a234b", label: `仅刷 A2/A3/A4/B（${quizCounts.a234b} 题）` },
+        { value: "a1", label: `仅刷 A1（${quizCounts.a1} 题）` },
+        { value: "b", label: `仅刷 B 型题（${quizCounts.b} 题）` },
+        { value: "a234", label: `仅刷 A2/A3/A4（${quizCounts.a234} 题）` }
+      ];
+      if (quizCounts.multiple > 0 || curSubtype === "multiple") {
+        baseOptions.push({ value: "multiple", label: `仅刷多选题（${quizCounts.multiple} 题）` });
+      }
+      const needRebuild =
+        subtypeEl.options.length !== baseOptions.length ||
+        baseOptions.some((opt, idx) => subtypeEl.options[idx].value !== opt.value);
+      if (needRebuild) {
+        subtypeEl.innerHTML = baseOptions
+          .map((opt) => `<option value="${opt.value}">${escapeHtml(opt.label)}</option>`)
+          .join("");
+        subtypeEl.value = baseOptions.some((o) => o.value === curSubtype) ? curSubtype : "ALL";
+      } else {
+        baseOptions.forEach((opt, idx) => {
+          subtypeEl.options[idx].textContent = opt.label;
+        });
+      }
+    }
+
+    const activeSubtype = subtypeEl ? subtypeEl.value : "ALL";
+    const quizCountIds = {
+      ALL: "cntQzAll",
+      a234b: "cntQzA234b",
+      a1: "cntQzA1",
+      b: "cntQzB",
+      a234: "cntQzA234"
+    };
+    Object.entries(quizCountIds).forEach(([key, elId]) => {
+      const el = document.getElementById(elId);
+      if (el) el.textContent = quizCounts[key];
+    });
+    document.querySelectorAll("#quizSubtypePills .qtype-pill").forEach((btn) => {
+      const qt = btn.dataset.qtype;
+      const isAct = qt === activeSubtype;
+      const cnt = quizCounts[qt] || 0;
+      btn.classList.toggle("active", isAct);
+      btn.classList.toggle("is-empty", cnt === 0);
+      btn.setAttribute("aria-pressed", isAct ? "true" : "false");
+    });
+
+    // 3. 错题本「类型 / 题型」下拉框实时题数
+    const bankKindEl = document.getElementById("bankKindFilter");
+    if (bankKindEl) {
+      const bankLabels = {
+        ALL: `全部类型 / 题型（${scopedAll.length}）`,
+        "choice:a234b": `仅刷 A2/A3/A4/B（${versionCounts.a234b}）`,
+        "choice:a1": `仅刷 A1（${versionCounts.a1}）`,
+        "choice:b": `仅刷 B 型题（${versionCounts.b}）`,
+        "choice:a234": `仅刷 A2/A3/A4（${versionCounts.a234}）`,
+        choice: `全部选择题（${scopedChoices.length}）`,
+        flashcard: `速记卡（${scopedFlashcards.length}）`
+      };
+      Array.from(bankKindEl.options).forEach((opt) => {
+        if (bankLabels[opt.value]) opt.textContent = bankLabels[opt.value];
+      });
+    }
   }
 
   function escapeHtml(str) {
@@ -1541,7 +1716,7 @@
 
     let pool = getAllItems().filter((i) => i.kind === "choice");
     if (chapter !== "ALL") pool = pool.filter((i) => i.chapter === chapter);
-    if (subtype !== "ALL") pool = pool.filter((i) => i.subtype === subtype);
+    if (subtype !== "ALL") pool = pool.filter((i) => itemMatchesSubtypeFilter(i, subtype));
 
     if (scope === "weak") {
       pool = pool.filter((i) => getProgress(i.id).status === "weak");
@@ -1572,11 +1747,17 @@
   }
 
   function updateQuizMatchPreview() {
+    syncSubtypeControls();
     const matched = getFilteredQuizChoices();
     const limit = parseInt(document.getElementById("quizLimit").value, 10) || 10;
     const actual = Math.min(matched.length, limit);
+    const subtype = document.getElementById("quizSubtype").value;
+    let emptyMsg = "当前筛选下暂无符合条件的选择题";
+    if (matched.length === 0 && subtype === "b" && state.editionScope === "ed3") {
+      emptyMsg = "第 3 版小绿本不含 B 型题，请切换为「两版合并去重」或「仅第 2 版」";
+    }
     document.getElementById("quizMatchPreview").textContent =
-      matched.length > 0 ? `符合条件 ${matched.length} 题，本次抽取 ${actual} 题` : "当前筛选下暂无符合条件的选择题";
+      matched.length > 0 ? `符合条件 ${matched.length} 题，本次抽取 ${actual} 题` : emptyMsg;
     document.getElementById("btnStartQuiz").disabled = matched.length === 0;
   }
 
@@ -1641,7 +1822,7 @@
 
     document.getElementById("quizIndexBadge").textContent = `第 ${quizSession.index + 1} / ${total} 题`;
     document.getElementById("quizChapterBadge").textContent = q.chapter || "未分类";
-    document.getElementById("quizTypeBadge").textContent = subtypeLabel(q.subtype);
+    document.getElementById("quizTypeBadge").textContent = itemExamTypeLabel(q);
 
     const masteryEl = document.getElementById("quizMasteryBadge");
     masteryEl.textContent = `${statusLabel(prog.status)}${prog.wrongCount ? ` · 错${prog.wrongCount}次` : ""}`;
@@ -2478,7 +2659,12 @@
     if (clearBtn) clearBtn.classList.toggle("hidden", !rawKeyword);
 
     let list = getAllItems();
-    if (kind !== "ALL") list = list.filter((i) => i.kind === kind);
+    if (kind.startsWith("choice:")) {
+      const subFilter = kind.slice(7);
+      list = list.filter((i) => i.kind === "choice" && itemMatchesSubtypeFilter(i, subFilter));
+    } else if (kind !== "ALL") {
+      list = list.filter((i) => i.kind === kind);
+    }
     if (chapter !== "ALL") list = list.filter((i) => i.chapter === chapter);
     if (status === "starred") list = list.filter((i) => isStarred(i.id));
     else if (status !== "ALL") list = list.filter((i) => getProgress(i.id).status === status);
@@ -2498,7 +2684,7 @@
 
     const quizFilteredBtn = document.getElementById("btnQuizFiltered");
     if (quizFilteredBtn) {
-      const showQuizBtn = lastFilteredChoices.length > 0 && (rawKeyword || chapter !== "ALL" || status !== "ALL");
+      const showQuizBtn = lastFilteredChoices.length > 0 && (rawKeyword || chapter !== "ALL" || status !== "ALL" || (kind !== "ALL" && kind !== "flashcard"));
       quizFilteredBtn.classList.toggle("hidden", !showQuizBtn);
       quizFilteredBtn.textContent = `刷当前筛选的 ${lastFilteredChoices.length} 道选择题 →`;
     }
@@ -2515,7 +2701,7 @@
       return;
     }
 
-    updateV2BankPaginationState([rawKeyword, chapter, typeof subtype !== "undefined" ? subtype : "", typeof kind !== "undefined" ? kind : "", status].join("|"));
+    updateV2BankPaginationState([state.editionScope, rawKeyword, chapter, typeof subtype !== "undefined" ? subtype : "", typeof kind !== "undefined" ? kind : "", status].join("|"));
     const _v2TotalEntries = entries.length;
     const _v2ShownEntries = entries.slice(0, _v2BankLimit);
     wrap.innerHTML = _v2ShownEntries
@@ -2559,7 +2745,7 @@
           <article class="bank-item" data-id="${escapeHtml(item.id)}">
             <div class="bank-item-top">
               <div class="bank-item-badges">
-                <span class="pill ${isChoice ? "pill-teal" : "badge-green"}">${isChoice ? subtypeLabel(item.subtype) : "速记卡"}</span>
+                <span class="pill ${isChoice ? "pill-teal" : "badge-green"}">${isChoice ? itemExamTypeLabel(item) : "速记卡"}</span>
                 <span class="pill pill-muted">${escapeHtml(item.chapter || "未分类")}</span>
                 <span class="status-dot-label status-${p.status}">${statusLabel(p.status)}</span>
                 ${starred ? `<span class="tag-chip" style="color:var(--amber);border-color:color-mix(in srgb, var(--amber) 45%, transparent);background:var(--amber-soft)">★ 已收藏</span>` : ""}
@@ -3173,6 +3359,45 @@
       bankEdEl.addEventListener("change", () => setEditionScope(bankEdEl.value));
     }
 
+    // 总览页「按题型专攻」快捷胶囊（仅针对病理生理学）
+    document.querySelectorAll("#qtypeQuickBar .qtype-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const qt = btn.dataset.qtype;
+        const scopedChoices = getAllItems().filter((i) => i.kind === "choice");
+        const matchedCnt = scopedChoices.filter((i) => itemMatchesSubtypeFilter(i, qt)).length;
+        if (matchedCnt === 0) {
+          if (qt === "b" && state.editionScope === "ed3") {
+            showToast("第 3 版小绿本不含 B 型配伍题，请先切至「两版合并去重」或「仅第 2 版」");
+          } else {
+            showToast(`当前版本下暂无「${subtypeFilterLabel(qt)}」题目`);
+          }
+          return;
+        }
+        if (quizSession && !quizSession.finished) {
+          switchView("quiz");
+          showToast("当前有未完成的自测，请先结束本次自测后再切换题型");
+          return;
+        }
+        resetQuizToSetup();
+        document.getElementById("quizScope").value = "coverage";
+        document.getElementById("quizChapter").value = "ALL";
+        document.getElementById("quizSubtype").value = qt;
+        switchView("quiz");
+        updateQuizMatchPreview();
+        showToast(`已筛选「${subtypeFilterLabel(qt)}」（共 ${matchedCnt} 题），可调章节/题量后点击开始`);
+      });
+    });
+
+    // 自测配置页「快捷题型」胶囊（与 #quizSubtype 双向同步）
+    document.querySelectorAll("#quizSubtypePills .qtype-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const qt = btn.dataset.qtype;
+        const sel = document.getElementById("quizSubtype");
+        if (sel) sel.value = qt;
+        updateQuizMatchPreview();
+      });
+    });
+
     // 快捷启动
     document.getElementById("btnQuickSmartReview").addEventListener("click", () => {
       document.getElementById("quizScope").value = "smart";
@@ -3190,6 +3415,7 @@
       }
       document.getElementById("quizScope").value = "weak";
       document.getElementById("quizChapter").value = "ALL";
+      document.getElementById("quizSubtype").value = "ALL";
       switchView("quiz");
       startQuizSession();
     });
