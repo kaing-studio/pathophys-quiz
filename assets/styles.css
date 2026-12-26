@@ -2687,3 +2687,131 @@ textarea {
   }
 }
 /* === KAING_UI_V2_END === */
+
+
+/* ==================== 病理生理学专属：小绿本三态版本切换栏 ==================== */
+.edition-bar {
+  margin-top: 14px;
+  padding: 11px 15px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+
+.edition-bar-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.edition-bar-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.edition-bar-hint {
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.edition-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface-soft);
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+
+.edition-pill {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 6px 12px;
+  border-radius: 7px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: background 0.16s, color 0.16s, box-shadow 0.16s;
+}
+
+.edition-pill:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.edition-pill.active {
+  background: var(--accent);
+  color: #ffffff;
+  box-shadow: var(--shadow-sm);
+}
+
+.edition-pill .ep-cnt {
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+
+.edition-pill.active .ep-cnt {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+@media (max-width: 640px) {
+  .edition-bar {
+    margin-top: 10px;
+    padding: 10px 11px;
+    gap: 8px;
+    max-width: 100%;
+    overflow: hidden;
+  }
+  .edition-bar-head {
+    width: 100%;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+  .edition-bar-hint {
+    font-size: 0.74rem;
+    white-space: normal;
+  }
+  .edition-pills {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 3px;
+  }
+  .edition-pill {
+    min-width: 0;
+    flex-direction: column;
+    justify-content: center;
+    padding: 6px 3px;
+    font-size: 0.76rem;
+    line-height: 1.25;
+    gap: 2px;
+  }
+  .edition-pill .ep-cnt {
+    font-size: 0.68rem;
+    padding: 0 5px;
+  }
+}

@@ -23,6 +23,7 @@
       customItems: [],  // 网页新增或覆盖的题目
       deletedIds: [],   // 已删除的题目 id
       hideSamples: false,
+      editionScope: "both", // "both" | "ed3" | "ed2"
       theme: "light",
       cloudSync: {
         key: "",
@@ -106,6 +107,24 @@
   }
 
   // ==================== 题库融合与工具函数 ====================
+  function itemMatchesEdition(item, scope) {
+    if (!scope || scope === "both") return true;
+    if (Array.isArray(item.editions) && item.editions.length > 0) {
+      return item.editions.includes(scope);
+    }
+    const tags = Array.isArray(item.tags) ? item.tags : [];
+    const hasEd3 = tags.includes("人卫第3版");
+    const hasEd2 = tags.includes("人卫第2版");
+    if (!hasEd3 && !hasEd2) return true; // 用户手动录入的新题在各版本下均可见
+    return scope === "ed3" ? hasEd3 : hasEd2;
+  }
+
+  function editionScopeLabel(scope) {
+    if (scope === "ed3") return "仅第 3 版小绿本";
+    if (scope === "ed2") return "仅第 2 版小绿本";
+    return "两版合并去重";
+  }
+
   function getAllItems(includeHiddenSamples = false) {
     const deletedSet = new Set(state.deletedIds);
     const mergedMap = new Map();
@@ -125,7 +144,77 @@
     if (!includeHiddenSamples && state.hideSamples) {
       list = list.filter((it) => !it.isSample);
     }
+    if (!includeHiddenSamples && state.editionScope && state.editionScope !== "both") {
+      list = list.filter((it) => itemMatchesEdition(it, state.editionScope));
+    }
     return list;
+  }
+
+  function syncEditionControls() {
+    const scope = ["both", "ed3", "ed2"].includes(state.editionScope) ? state.editionScope : "both";
+    const allItems = getAllItems(true);
+    const cntBoth = allItems.length;
+    const cntEd3 = allItems.filter((it) => itemMatchesEdition(it, "ed3")).length;
+    const cntEd2 = allItems.filter((it) => itemMatchesEdition(it, "ed2")).length;
+
+    const elBoth = document.getElementById("cntEdBoth");
+    const elEd3 = document.getElementById("cntEd3");
+    const elEd2 = document.getElementById("cntEd2");
+    if (elBoth) elBoth.textContent = cntBoth;
+    if (elEd3) elEd3.textContent = cntEd3;
+    if (elEd2) elEd2.textContent = cntEd2;
+
+    document.querySelectorAll("#editionSwitchBar .edition-pill").forEach((btn) => {
+      const active = btn.dataset.edition === scope;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+
+    const quizEd = document.getElementById("quizEdition");
+    if (quizEd) {
+      quizEd.value = scope;
+      if (quizEd.options.length >= 3) {
+        quizEd.options[0].textContent = `两版合并去重（${cntBoth} 题）`;
+        quizEd.options[1].textContent = `仅第 3 版小绿本（${cntEd3} 题）`;
+        quizEd.options[2].textContent = `仅第 2 版小绿本（${cntEd2} 题）`;
+      }
+    }
+    const bankEd = document.getElementById("bankEditionFilter");
+    if (bankEd) {
+      bankEd.value = scope;
+      if (bankEd.options.length >= 3) {
+        bankEd.options[0].textContent = `两版合并（${cntBoth}）`;
+        bankEd.options[1].textContent = `仅第 3 版（${cntEd3}）`;
+        bankEd.options[2].textContent = `仅第 2 版（${cntEd2}）`;
+      }
+    }
+
+    const hintEl = document.getElementById("editionBarHint");
+    if (hintEl) {
+      if (scope === "ed3") hintEl.textContent = `已切至第 3 版小绿本（13 章共 ${cntEd3} 题，与第 2 版重合题共享进度）`;
+      else if (scope === "ed2") hintEl.textContent = `已切至第 2 版小绿本（含 B 型配伍共 ${cntEd2} 题，重合题共享进度）`;
+      else hintEl.textContent = `两版合并去重共 ${cntBoth} 题（重合题共享进度，切换不重复刷）`;
+    }
+  }
+
+  function setEditionScope(nextScope, silent = false) {
+    const valid = ["both", "ed3", "ed2"].includes(nextScope) ? nextScope : "both";
+    if (state.editionScope === valid && !silent) {
+      syncEditionControls();
+      return;
+    }
+    state.editionScope = valid;
+    saveState({ skipCloud: true });
+    syncEditionControls();
+    populateChapterSelects();
+    renderDashboard();
+    updateQuizMatchPreview();
+    if (currentView === "bank") renderBankList();
+    if (currentView === "flashcards") initFlashcardDeck();
+    if (!silent) {
+      const count = getAllItems().length;
+      showToast(`已切换为「${editionScopeLabel(valid)}」（共 ${count} 题）`);
+    }
   }
 
   function getProgress(id) {
@@ -258,7 +347,7 @@
   // === KAING_UI_V2_HELPER_START ===
   const V2_SUBJECT_ID = "pathophys";
   const V2_SUBJECT_NAME = "病理生理学错题集";
-  const V2_SUBJECT_SOURCE = "人卫《病理生理学学习指导与习题集》第 3 版考纲 12 章 + 第 2 版对应 B 型配伍题（去重精校）";
+  const V2_SUBJECT_SOURCE = "人卫《病理生理学学习指导与习题集》第 3 版 13 章 + 第 2 版对应 A/B 型全题库（双源去重精校）";
   const V2_CLOUD_NS = "pp:";
   const NEG_CUE_RE = /(不包括|不属于|不正确|不恰当|不合适|不符合|不具有|不用于|不产生|不出现|不引起|不能|不可|不得|不会|错误的是|错误的说法|说法错误|叙述错误|描述错误|哪项错误|下列错误|除外|不是)/g;
   const INSTANT_JUDGE_KEY = "kaing_instant_judge_v1";
@@ -1041,10 +1130,13 @@
 
   function populateChapterSelects() {
     const usedChapters = Array.from(
+      new Set(getAllItems().map((i) => i.chapter).filter(Boolean))
+    );
+    const allChapters = Array.from(
       new Set(getAllItems(true).map((i) => i.chapter).filter(Boolean))
     );
     const suggestedChapters = Array.from(
-      new Set([...usedChapters, ...(BASE_BANK.chapters || [])])
+      new Set([...allChapters, ...(BASE_BANK.chapters || [])])
     );
 
     const filterSelects = ["quizChapter", "fcChapter", "bankChapterFilter"];
@@ -1074,6 +1166,7 @@
 
   // ==================== 视图 1：总览 ====================
   function renderDashboard() {
+    syncEditionControls();
     const items = getAllItems();
     const choices = items.filter((i) => i.kind === "choice");
     const cards = items.filter((i) => i.kind === "flashcard");
@@ -1100,9 +1193,10 @@
 
     const starredCount = getStarredCount(items);
     const starredChoiceCount = getStarredCount(choices);
+    const scopePrefix = state.editionScope && state.editionScope !== "both" ? `【${editionScopeLabel(state.editionScope)}】` : "";
     document.getElementById("heroSummaryText").textContent = items.length
-      ? `当前题库共 ${items.length} 条（选择题 ${choices.length} 道 · 速记卡 ${cards.length} 张），待复测/未测 ${dueCount} 条，薄弱 ${weakCount} 条，已收藏 ${starredCount} 条。`
-      : "题库已清空就绪！点击右上角「+ 录新题」，或直接把错题与对应章节发给助手即可入库开测。";
+      ? `${scopePrefix}当前题库共 ${items.length} 条（选择题 ${choices.length} 道 · 速记卡 ${cards.length} 张），待复测/未测 ${dueCount} 条，薄弱 ${weakCount} 条，已收藏 ${starredCount} 条。`
+      : "当前筛选范围下暂无题目，可切换版本或点击右上角「+ 录新题」。";
 
     const quickStarBtn = document.getElementById("btnQuickStarredDrill");
     const quickStarTxt = document.getElementById("quickStarredText");
@@ -3065,6 +3159,19 @@
     document.getElementById("btnToggleTheme").addEventListener("click", () => {
       applyTheme(state.theme === "dark" ? "light" : "dark");
     });
+
+    // 小绿本三态版本切换（总览胶囊 + 自测配置 + 错题本三处全局联动）
+    document.querySelectorAll("#editionSwitchBar .edition-pill").forEach((btn) => {
+      btn.addEventListener("click", () => setEditionScope(btn.dataset.edition));
+    });
+    const quizEdEl = document.getElementById("quizEdition");
+    if (quizEdEl) {
+      quizEdEl.addEventListener("change", () => setEditionScope(quizEdEl.value));
+    }
+    const bankEdEl = document.getElementById("bankEditionFilter");
+    if (bankEdEl) {
+      bankEdEl.addEventListener("change", () => setEditionScope(bankEdEl.value));
+    }
 
     // 快捷启动
     document.getElementById("btnQuickSmartReview").addEventListener("click", () => {
