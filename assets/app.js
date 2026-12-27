@@ -24,6 +24,7 @@
       deletedIds: [],   // 已删除的题目 id
       hideSamples: false,
       editionScope: "both", // "both" | "ed3" | "ed2"
+      daily: {},            // "YYYY-MM-DD" -> { total, correct }
       theme: "light",
       cloudSync: {
         key: "",
@@ -82,6 +83,7 @@
           ? parsed.customItems.filter((it) => it && it.id !== FAVORITES_META_ID && !String(it.id || "").startsWith(FAVORITE_ITEM_PREFIX) && it.kind !== "meta")
           : [],
         deletedIds: Array.isArray(parsed.deletedIds) ? parsed.deletedIds : [],
+        daily: parsed.daily && typeof parsed.daily === "object" ? parsed.daily : {},
         cloudSync: {
           ...defaultState().cloudSync,
           ...(parsed.cloudSync || {})
@@ -251,6 +253,100 @@
     return false;
   }
 
+  function getLocalDateKey(date = new Date()) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, "0");
+    const d = String(date.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  function recordDailyAttempt(isCorrect) {
+    const key = getLocalDateKey();
+    state.daily = state.daily && typeof state.daily === "object" ? state.daily : {};
+    const entry = state.daily[key] || { total: 0, correct: 0 };
+    entry.total = (Number(entry.total) || 0) + 1;
+    if (isCorrect) entry.correct = (Number(entry.correct) || 0) + 1;
+    state.daily[key] = entry;
+    const keys = Object.keys(state.daily).sort();
+    if (keys.length > 35) {
+      keys.slice(0, keys.length - 35).forEach((oldK) => delete state.daily[oldK]);
+    }
+  }
+
+  function getTodayStats() {
+    const key = getLocalDateKey();
+    const entry = (state.daily && state.daily[key]) || { total: 0, correct: 0 };
+    const total = Number(entry.total) || 0;
+    const correct = Number(entry.correct) || 0;
+    const rate = total > 0 ? Math.round((correct / total) * 100) : null;
+    return { total, correct, rate };
+  }
+
+  function formatDurationZh(ms) {
+    const sec = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = sec % 60;
+    if (h > 0) return `${h} 时 ${m} 分 ${s} 秒`;
+    if (m > 0) return `${m} 分 ${s} 秒`;
+    return `${s} 秒`;
+  }
+
+  function parseQuestionStem(item) {
+    const raw = String((item && item.stem) || "");
+    const sharedMatch = raw.match(/^【共用病例】\s*([\s\S]*?)[\s\u3000]*问题[：:]\s*([\s\S]+)$/);
+    if (sharedMatch) {
+      return {
+        sharedLabel: "共用病例（A3/A4）",
+        sharedText: sharedMatch[1].trim(),
+        mainStem: sharedMatch[2].trim()
+      };
+    }
+    if (/^【B型配伍题】\s*/.test(raw)) {
+      return {
+        sharedLabel: "",
+        sharedText: "",
+        mainStem: raw.replace(/^【B型配伍题】\s*/, "").trim()
+      };
+    }
+    return { sharedLabel: "", sharedText: "", mainStem: raw };
+  }
+
+  const REDUNDANT_META_TAGS = new Set([
+    "人卫第3版",
+    "人卫第2版",
+    "A1型题",
+    "A2型题",
+    "A3/A4型题",
+    "A3型题",
+    "A4型题",
+    "B型题"
+  ]);
+
+  function getKnowledgeTags(item) {
+    return (Array.isArray(item && item.tags) ? item.tags : [])
+      .map((t) => String(t || "").trim())
+      .filter((t) => t && !REDUNDANT_META_TAGS.has(t));
+  }
+
+  function itemEditionBadgeInfo(item) {
+    if (!item) return null;
+    const eds = Array.isArray(item.editions) ? item.editions : [];
+    const tags = Array.isArray(item.tags) ? item.tags : [];
+    const hasEd3 = eds.includes("ed3") || tags.includes("人卫第3版");
+    const hasEd2 = eds.includes("ed2") || tags.includes("人卫第2版");
+    if (hasEd3 && hasEd2) {
+      return { text: "两版共有", short: "两版共有", cls: "is-common", bankCls: "pill-ed-common" };
+    }
+    if (hasEd3) {
+      return { text: "第3版", short: "第3版", cls: "is-subtle", bankCls: "pill-ed-3" };
+    }
+    if (hasEd2) {
+      return { text: "第2版", short: "第2版", cls: "is-subtle", bankCls: "pill-ed-2" };
+    }
+    return null;
+  }
+
   function recordOutcome(id, outcome) {
     // outcome: "correct" | "wrong" | "hard"
     const p = getProgress(id);
@@ -283,6 +379,7 @@
 
     p.lastTestedAt = now;
     state.progress[id] = p;
+    recordDailyAttempt(outcome === "correct");
     saveState();
     return p;
   }
@@ -751,10 +848,14 @@
 
   function syncV2QuizUi(qState, total, isExam) {
     syncV2ImmersiveState();
+    const isRecite = Boolean(quizSession && quizSession.mode === "recite");
+    const isReview = Boolean(quizSession && quizSession.mode === "review");
     const expNextBtn = document.getElementById("btnExpNextQuestion");
     const expPrevBtn = document.getElementById("btnExpPrevQuestion");
     if (expNextBtn) {
-      expNextBtn.textContent = quizSession.index === total - 1 ? "查看自测报告 →" : "下一题 →";
+      if (isRecite) expNextBtn.textContent = quizSession.index === total - 1 ? "背完返回 →" : "下一题 →";
+      else if (isReview) expNextBtn.textContent = quizSession.index === total - 1 ? "返回本次报告 →" : "下一题 →";
+      else expNextBtn.textContent = quizSession.index === total - 1 ? "查看自测报告 →" : "下一题 →";
     }
     if (expPrevBtn) {
       expPrevBtn.disabled = quizSession.index <= 0;
@@ -763,7 +864,7 @@
     const comboEl = document.getElementById("quizComboBadge");
     if (comboEl) {
       const c = Number(quizSession.combo || 0);
-      if (!isExam && c >= 3) {
+      if (!isExam && !isRecite && !isReview && c >= 3) {
         const nextText = "🔥 " + c + " 连对";
         const changed = comboEl.textContent !== nextText || comboEl.classList.contains("hidden");
         comboEl.textContent = nextText;
@@ -846,6 +947,10 @@
     const r = 26;
     const c = 2 * Math.PI * r;
     const offset = c * (1 - pct / 100);
+    const today = getTodayStats();
+    const todayText = today.total > 0
+      ? `今日已刷 ${today.total} 题 · 正确率 ${today.rate}%`
+      : "今日待开刷 · 加油";
     box.innerHTML =
       '<svg class="hero-ring-svg" viewBox="0 0 64 64" aria-hidden="true">' +
         '<circle class="hero-ring-track" cx="32" cy="32" r="' + r + '"></circle>' +
@@ -855,6 +960,7 @@
       '<div class="hero-ring-meta">' +
         '<span class="hero-ring-label">全科掌握度</span>' +
         '<span class="hero-ring-num">' + masteredCount + ' / ' + totalCount + ' 题</span>' +
+        '<span class="hero-ring-today">' + escapeHtml(todayText) + '</span>' +
       '</div>';
     if (typeof queueMicrotask === "function") queueMicrotask(syncV2DemoLabels);
     else setTimeout(syncV2DemoLabels, 0);
@@ -1445,7 +1551,7 @@
     }
 
     listEl.innerHTML = Array.from(chapterMap.entries())
-      .map(([ch, st]) => {
+      .map(([ch, st], idx) => {
         const mPct = (st.mastered / st.total) * 100;
         const lPct = (st.learning / st.total) * 100;
         const wPct = (st.weak / st.total) * 100;
@@ -1457,7 +1563,10 @@
           <div class="chapter-row" data-chapter="${escapeHtml(ch)}">
             <div class="chapter-row-top">
               <span class="chapter-name">${escapeHtml(ch)}</span>
-              <span class="chapter-nums">${parts.join(" · ")}</span>
+              <div class="chapter-row-right">
+                <span class="chapter-nums">${parts.join(" · ")}</span>
+                ${st.choiceTotal > 0 ? `<button type="button" class="chapter-recite-link${idx === 0 ? " has-new" : ""}" data-ch-act="recite" data-chapter="${escapeHtml(ch)}" title="新功能：直接亮答案、解析与口诀，不计入掌握度统计"><span class="recite-ico" aria-hidden="true">📖</span><span>背题</span>${idx === 0 ? `<span class="recite-new-badge">新</span>` : ""}</button>` : ""}
+              </div>
             </div>
             <div class="mini-bar" title="绿：已掌握 / 青：巩固中 / 红：薄弱 / 灰：未测">
               <div class="mini-bar-mastered" style="width:${mPct}%"></div>
@@ -1468,6 +1577,26 @@
         `;
       })
       .join("");
+
+    listEl.querySelectorAll("[data-ch-act]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const ch = btn.dataset.chapter;
+        const act = btn.dataset.chAct;
+        const chChoices = choices.filter((c) => c.chapter === ch);
+        if (chChoices.length === 0) return;
+        document.getElementById("quizChapter").value = ch;
+        document.getElementById("quizSubtype").value = "ALL";
+        if (act === "recite") {
+          switchView("quiz");
+          startQuizSession(chChoices, { mode: "recite", label: `${ch} · 逐题背题`, shuffleOptions: false });
+        } else {
+          document.getElementById("quizScope").value = "coverage";
+          switchView("quiz");
+          startQuizSession();
+        }
+      });
+    });
 
     listEl.querySelectorAll(".chapter-row").forEach((row) => {
       row.addEventListener("click", () => {
@@ -1540,8 +1669,8 @@
 
   function persistQuizSession() {
     try {
-      if (!quizSession || quizSession.finished || !Array.isArray(quizSession.questions) || quizSession.questions.length === 0) {
-        localStorage.removeItem(SESSION_STORAGE_KEY);
+      if (!quizSession || quizSession.finished || quizSession.mode === "review" || !Array.isArray(quizSession.questions) || quizSession.questions.length === 0) {
+        if (!quizSession || quizSession.finished) localStorage.removeItem(SESSION_STORAGE_KEY);
         return;
       }
       const snap = {
@@ -1550,6 +1679,7 @@
         mode: quizSession.mode || "practice",
         label: quizSession.label || "",
         index: quizSession.index || 0,
+        startedAt: quizSession.startedAt || Date.now(),
         remainingSec: quizSession.remainingSec || 0,
         totalSec: quizSession.totalSec || 0,
         questions: quizSession.questions.map((qs) => ({
@@ -1598,10 +1728,12 @@
         });
       }
       if (rebuilt.length === 0) return null;
+      const validMode = ["exam", "recite", "practice"].includes(snap.mode) ? snap.mode : "practice";
       return {
-        mode: snap.mode === "exam" ? "exam" : "practice",
+        mode: validMode,
         label: snap.label || "",
         index: Math.max(0, Math.min(rebuilt.length - 1, Number(snap.index) || 0)),
+        startedAt: Number(snap.startedAt) || Number(snap.savedAt) || Date.now(),
         remainingSec: Number(snap.remainingSec) || 0,
         totalSec: Number(snap.totalSec) || 0,
         finished: false,
@@ -1623,12 +1755,21 @@
     }
     const doneCount = snap.mode === "exam"
       ? snap.questions.filter((q) => q.selectedOrigKeys.length > 0).length
-      : snap.questions.filter((q) => q.submitted).length;
-    const modeTag = snap.mode === "exam" ? `限时模拟考（剩余 ${formatMMSS(snap.remainingSec)}）` : (snap.label || "自测队列");
+      : snap.mode === "recite"
+        ? (snap.index + 1)
+        : snap.questions.filter((q) => q.submitted).length;
+    const modeTag = snap.mode === "exam"
+      ? `限时模拟考（剩余 ${formatMMSS(snap.remainingSec)}）`
+      : snap.mode === "recite"
+        ? (snap.label || "逐题背题")
+        : (snap.label || "自测队列");
+    const progressTxt = snap.mode === "recite"
+      ? `已看到第 ${doneCount} / ${snap.questions.length} 题`
+      : `已答 ${doneCount} / ${snap.questions.length} 题`;
     const html = `
       <div class="resume-banner">
         <div class="resume-banner-copy">
-          <div class="resume-banner-title">发现上次未完成的${escapeHtml(modeTag)}（已答 ${doneCount} / ${snap.questions.length} 题）</div>
+          <div class="resume-banner-title">发现上次未完成的${escapeHtml(modeTag)}（${progressTxt}）</div>
           <p class="resume-banner-sub">已自动为你断点保存，切微信或刷新页面都不怕丢题。</p>
         </div>
         <div class="resume-banner-actions">
@@ -1746,6 +1887,92 @@
     return pool;
   }
 
+  function openAnswerSheetModal() {
+    if (!quizSession) return;
+    const modal = document.getElementById("answerSheetModal");
+    const titleEl = document.getElementById("answerSheetTitle");
+    const legendEl = document.getElementById("answerSheetLegend");
+    const gridEl = document.getElementById("answerSheetModalGrid");
+    const sumEl = document.getElementById("answerSheetSummary");
+    if (!modal || !gridEl) return;
+
+    const mode = quizSession.mode;
+    const total = quizSession.questions.length;
+    let rightCnt = 0;
+    let wrongCnt = 0;
+    let answeredCnt = 0;
+    let flaggedCnt = 0;
+
+    quizSession.questions.forEach((qs) => {
+      if (qs.flagged) flaggedCnt += 1;
+      if (mode === "exam") {
+        if (qs.selectedOrigKeys.length > 0) answeredCnt += 1;
+      } else if (qs.submitted) {
+        answeredCnt += 1;
+        if (qs.isCorrect) rightCnt += 1;
+        else wrongCnt += 1;
+      }
+    });
+
+    if (titleEl) {
+      titleEl.textContent = mode === "recite" ? "背题目录（点击题号秒跳）"
+        : mode === "review" ? "本次作答回顾答题卡"
+        : mode === "exam" ? "模拟考答题卡"
+        : "本轮答题卡（点击题号自由跳转）";
+    }
+    if (legendEl) {
+      if (mode === "recite") {
+        legendEl.innerHTML = `<span><i class="lg-dot is-cur"></i>当前题</span><span>共 ${total} 题 · 背题模式不计统计</span>`;
+      } else if (mode === "exam") {
+        legendEl.innerHTML = `<span><i class="lg-dot is-ans"></i>已选</span><span><i class="lg-dot is-cur"></i>当前</span><span><i class="lg-dot is-idle"></i>未选</span><span>橙点=存疑</span>`;
+      } else {
+        legendEl.innerHTML = `<span><i class="lg-dot is-ok"></i>答对 ${rightCnt}</span><span><i class="lg-dot is-err"></i>答错 ${wrongCnt}</span><span><i class="lg-dot is-idle"></i>未答 ${total - answeredCnt}</span><span><i class="lg-dot is-cur"></i>当前</span>`;
+      }
+    }
+
+    gridEl.innerHTML = quizSession.questions.map((qs, i) => {
+      const cls = ["sheet-cell"];
+      if (mode === "exam") {
+        if (qs.selectedOrigKeys.length > 0) cls.push("is-answered");
+        if (qs.flagged) cls.push("is-flagged");
+      } else if (mode !== "recite" && qs.submitted) {
+        cls.push(qs.isCorrect ? "is-correct" : "is-wrong");
+      }
+      if (i === quizSession.index) cls.push("is-current");
+      return `<button type="button" class="${cls.join(" ")}" data-modal-sheet-idx="${i}">${i + 1}</button>`;
+    }).join("");
+
+    gridEl.querySelectorAll("[data-modal-sheet-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = parseInt(btn.dataset.modalSheetIdx, 10);
+        if (!Number.isNaN(target) && quizSession) {
+          quizSession.index = target;
+          persistQuizSession();
+          closeAnswerSheetModal();
+          renderCurrentQuestion();
+          scrollQuizArenaTop();
+        }
+      });
+    });
+
+    if (sumEl) {
+      if (mode === "recite") {
+        sumEl.textContent = `当前第 ${quizSession.index + 1} / ${total} 题 · 点击任意题号立即跳转`;
+      } else if (mode === "exam") {
+        sumEl.textContent = `已选 ${answeredCnt} / ${total} 题${flaggedCnt > 0 ? ` · 存疑 ${flaggedCnt} 题` : ""}`;
+      } else {
+        sumEl.textContent = `已答 ${answeredCnt} / ${total} 题（对 ${rightCnt} · 错 ${wrongCnt}）`;
+      }
+    }
+
+    modal.classList.remove("hidden");
+  }
+
+  function closeAnswerSheetModal() {
+    const modal = document.getElementById("answerSheetModal");
+    if (modal) modal.classList.add("hidden");
+  }
+
   function updateQuizMatchPreview() {
     syncSubtypeControls();
     const matched = getFilteredQuizChoices();
@@ -1759,6 +1986,8 @@
     document.getElementById("quizMatchPreview").textContent =
       matched.length > 0 ? `符合条件 ${matched.length} 题，本次抽取 ${actual} 题` : emptyMsg;
     document.getElementById("btnStartQuiz").disabled = matched.length === 0;
+    const reciteBtn = document.getElementById("btnStartRecite");
+    if (reciteBtn) reciteBtn.disabled = matched.length === 0;
   }
 
   function startQuizSession(customItems = null, options = {}) {
@@ -1772,16 +2001,23 @@
       return;
     }
 
-    const doShuffleOpts = document.getElementById("quizShuffleOptions").checked;
     const examCheck = document.getElementById("quizExamMode");
-    const isExam = options.mode ? options.mode === "exam" : Boolean(examCheck && examCheck.checked);
+    const mode = options.mode || (examCheck && examCheck.checked ? "exam" : "practice");
+    const isExam = mode === "exam";
+    const isRecite = mode === "recite";
+    const doShuffleOpts = typeof options.shuffleOptions === "boolean"
+      ? options.shuffleOptions
+      : (isRecite ? false : document.getElementById("quizShuffleOptions").checked);
     const examMins = parseInt((document.getElementById("quizExamMinutes") && document.getElementById("quizExamMinutes").value) || "45", 10) || 45;
     const totalSec = examMins * 60;
 
     stopExamTimer();
     quizSession = {
-      mode: isExam ? "exam" : "practice",
+      mode,
+      originMode: mode,
       label: options.label || "",
+      startedAt: Date.now(),
+      durationMs: 0,
       totalSec: isExam ? totalSec : 0,
       remainingSec: isExam ? totalSec : 0,
       finished: false,
@@ -1813,19 +2049,60 @@
     renderCurrentQuestion();
   }
 
+  function enterSessionReview(targetIndex = 0) {
+    if (!quizSession || !Array.isArray(quizSession.questions) || quizSession.questions.length === 0) return;
+    quizSession.mode = "review";
+    quizSession.index = Math.max(0, Math.min(quizSession.questions.length - 1, Number(targetIndex) || 0));
+    document.getElementById("quizSummary").classList.add("hidden");
+    document.getElementById("quizSetupPanel").classList.add("hidden");
+    document.getElementById("quizArena").classList.remove("hidden");
+    renderCurrentQuestion();
+    scrollQuizArenaTop();
+  }
+
   function renderCurrentQuestion() {
     if (!quizSession) return;
     const qState = quizSession.questions[quizSession.index];
     const q = qState.item;
     const prog = getProgress(q.id);
     const total = quizSession.questions.length;
+    const isExam = quizSession.mode === "exam";
+    const isRecite = quizSession.mode === "recite";
+    const isReview = quizSession.mode === "review";
+    const revealAnswer = isRecite || isReview || (!isExam && qState.submitted);
 
-    document.getElementById("quizIndexBadge").textContent = `第 ${quizSession.index + 1} / ${total} 题`;
+    document.getElementById("quizIndexBadge").textContent = `${quizSession.index + 1} / ${total}`;
     document.getElementById("quizChapterBadge").textContent = q.chapter || "未分类";
     document.getElementById("quizTypeBadge").textContent = itemExamTypeLabel(q);
 
+    const edBadgeEl = document.getElementById("quizEditionBadge");
+    if (edBadgeEl) {
+      const edInfo = itemEditionBadgeInfo(q);
+      if (edInfo) {
+        edBadgeEl.textContent = edInfo.cls === "is-common" ? edInfo.text : `· ${edInfo.text}`;
+        edBadgeEl.className = `arena-edition ${edInfo.cls}`;
+      } else {
+        edBadgeEl.className = "arena-edition hidden";
+        edBadgeEl.textContent = "";
+      }
+    }
+
+    const modePillEl = document.getElementById("quizModePill");
+    if (modePillEl) {
+      if (isRecite) {
+        modePillEl.textContent = "背题";
+        modePillEl.className = "arena-mode-tag is-recite";
+      } else if (isReview) {
+        modePillEl.textContent = "回顾";
+        modePillEl.className = "arena-mode-tag is-review";
+      } else {
+        modePillEl.className = "arena-mode-tag hidden";
+        modePillEl.textContent = "";
+      }
+    }
+
     const masteryEl = document.getElementById("quizMasteryBadge");
-    masteryEl.textContent = `${statusLabel(prog.status)}${prog.wrongCount ? ` · 错${prog.wrongCount}次` : ""}`;
+    masteryEl.textContent = `${statusLabel(prog.status)}${prog.wrongCount ? ` · 错${prog.wrongCount}` : ""}`;
     masteryEl.className = `status-dot-label status-${prog.status}`;
 
     const starBtn = document.getElementById("btnToggleStar");
@@ -1833,7 +2110,7 @@
       const starred = isStarred(q.id);
       starBtn.classList.toggle("is-starred", starred);
       starBtn.querySelector(".star-icon").textContent = starred ? "★" : "☆";
-      starBtn.querySelector(".star-text").textContent = starred ? "已收藏" : "收藏";
+      starBtn.querySelector(".star-text").textContent = starred ? "已藏" : "收藏";
     }
 
     const prevBtn = document.getElementById("btnPrevQuestion");
@@ -1841,21 +2118,41 @@
       prevBtn.disabled = quizSession.index <= 0;
     }
 
-    const pct = ((quizSession.index + (qState.submitted ? 1 : 0)) / total) * 100;
+    const pct = isRecite || isReview
+      ? ((quizSession.index + 1) / total) * 100
+      : ((quizSession.index + (qState.submitted ? 1 : 0)) / total) * 100;
     document.getElementById("quizProgressFill").style.width = `${pct}%`;
 
-    // 答题提交前彻底隐藏考点标签防止泄题，提交答案后再随解析一起显示
+    // 仅在解析底部展示非重复的医学知识点标签，避免题干上方胶囊堆叠
     const tagsEl = document.getElementById("quizTags");
-    tagsEl.classList.toggle("hidden", !qState.submitted);
-    tagsEl.innerHTML = qState.submitted
-      ? (q.tags || []).map((t) => `<span class="tag-chip"># ${escapeHtml(t)}</span>`).join("")
+    const knowTags = getKnowledgeTags(q);
+    tagsEl.classList.toggle("hidden", !revealAnswer || knowTags.length === 0);
+    tagsEl.innerHTML = revealAnswer && knowTags.length > 0
+      ? knowTags.map((t) => `<span class="tag-chip"># ${escapeHtml(t)}</span>`).join("")
       : "";
 
-    document.getElementById("quizStem").innerHTML = highlightNegationText(q.stem); triggerV2CardEnterIfChanged(q.id);
+    // 共用病例框视觉分层（A3/A4）与主设问渲染
+    const parsedStem = parseQuestionStem(q);
+    const sharedWrap = document.getElementById("quizSharedCase");
+    const sharedLabelEl = document.getElementById("quizSharedCaseLabel");
+    const sharedTextEl = document.getElementById("quizSharedCaseText");
+    if (sharedWrap && sharedTextEl) {
+      if (parsedStem.sharedText) {
+        sharedWrap.classList.remove("hidden");
+        if (sharedLabelEl) sharedLabelEl.textContent = parsedStem.sharedLabel || "共用病例";
+        sharedTextEl.textContent = parsedStem.sharedText;
+      } else {
+        sharedWrap.classList.add("hidden");
+        sharedTextEl.textContent = "";
+      }
+    }
+
+    document.getElementById("quizStem").innerHTML = highlightNegationText(parsedStem.mainStem);
+    triggerV2CardEnterIfChanged(q.id);
     const isMulti = q.subtype === "multiple" || (q.answer && q.answer.length > 1);
     const typeBadgeEl = document.getElementById("quizTypeBadge");
-    if (typeBadgeEl) typeBadgeEl.className = isMulti ? "pill pill-multi" : "pill pill-outline";
-    document.getElementById("quizMultiHint").classList.toggle("hidden", !isMulti);
+    if (typeBadgeEl) typeBadgeEl.className = isMulti ? "arena-qtype is-multi" : "arena-qtype";
+    document.getElementById("quizMultiHint").classList.toggle("hidden", !isMulti || isRecite || isReview);
 
     const optsWrap = document.getElementById("quizOptions");
     optsWrap.innerHTML = "";
@@ -1868,7 +2165,13 @@
       const isSelected = qState.selectedOrigKeys.includes(opt.origKey);
       let verdictHtml = "";
 
-      if (qState.submitted) {
+      if (isRecite) {
+        btn.classList.add("locked");
+        if (answerSet.has(opt.origKey)) {
+          btn.classList.add("is-correct");
+          verdictHtml = `<span class="opt-verdict ok">正解</span>`;
+        }
+      } else if (revealAnswer) {
         btn.classList.add("locked");
         const isAns = answerSet.has(opt.origKey);
         if (isAns && isSelected) {
@@ -1885,12 +2188,12 @@
         btn.classList.add("selected");
       }
 
-      const isElim = !qState.submitted && Array.isArray(qState.eliminatedOrigKeys) && qState.eliminatedOrigKeys.includes(opt.origKey);
+      const isElim = !revealAnswer && Array.isArray(qState.eliminatedOrigKeys) && qState.eliminatedOrigKeys.includes(opt.origKey);
       if (isElim) btn.classList.add("is-eliminated");
-      const elimBtnHtml = qState.submitted
+      const elimBtnHtml = revealAnswer
         ? ""
         : `<span class="opt-elim-btn" role="button" title="排除法划线（电脑可右键）" aria-label="排除此选项">${isElim ? "↺" : "⊘"}</span>`;
-      const origKeyTagHtml = (qState.submitted && opt.origKey !== opt.displayKey)
+      const origKeyTagHtml = (revealAnswer && opt.origKey !== opt.displayKey)
         ? `<span class="opt-orig-tag" title="原卷选项序号">原${opt.origKey}</span>`
         : "";
       btn.innerHTML = `
@@ -1901,7 +2204,7 @@
         ${elimBtnHtml}
       `;
 
-      if (!qState.submitted) {
+      if (!revealAnswer) {
         btn.addEventListener("click", () => toggleQuizOption(opt.origKey, isMulti));
         btn.addEventListener("contextmenu", (ev) => { ev.preventDefault(); toggleEliminateOption(opt.origKey); });
         const elimEl = btn.querySelector(".opt-elim-btn");
@@ -1912,9 +2215,9 @@
       optsWrap.appendChild(btn);
     });
 
-    const isExam = quizSession.mode === "exam";
     const flagBtn = document.getElementById("btnFlagQuestion");
     const submitExamBtn = document.getElementById("btnSubmitExamNow");
+    const backSummaryBtn = document.getElementById("btnBackToSummary");
     const quitBtn = document.getElementById("btnQuitQuiz");
     if (flagBtn) {
       flagBtn.classList.toggle("hidden", !isExam);
@@ -1922,7 +2225,11 @@
       flagBtn.textContent = qState.flagged ? "🚩 已标存疑" : "🚩 存疑";
     }
     if (submitExamBtn) submitExamBtn.classList.toggle("hidden", !isExam);
-    if (quitBtn) quitBtn.textContent = isExam ? "退出模考" : "结束本次自测";
+    if (backSummaryBtn) backSummaryBtn.classList.toggle("hidden", !isReview);
+    if (quitBtn) {
+      quitBtn.classList.toggle("hidden", isReview);
+      quitBtn.textContent = isExam ? "退出" : (isRecite ? "退出" : "结束");
+    }
     updateExamTimerUi();
     if (isExam) {
       const doneExam = quizSession.questions.filter((qs) => qs.selectedOrigKeys.length > 0).length;
@@ -1938,6 +2245,18 @@
       nextBtn.classList.remove("hidden");
       nextBtn.textContent = quizSession.index === total - 1 ? "完成并交卷判分 →" : "下一题 →";
       expBox.classList.add("hidden");
+    } else if (isRecite) {
+      submitBtn.classList.add("hidden");
+      nextBtn.classList.remove("hidden");
+      nextBtn.textContent = quizSession.index === total - 1 ? "背完返回 →" : "下一题 →";
+      expBox.classList.remove("hidden");
+      renderQuestionExplanation(qState);
+    } else if (isReview) {
+      submitBtn.classList.add("hidden");
+      nextBtn.classList.remove("hidden");
+      nextBtn.textContent = quizSession.index === total - 1 ? "返回本次报告 →" : "下一题 →";
+      expBox.classList.remove("hidden");
+      renderQuestionExplanation(qState);
     } else if (!qState.submitted) {
       submitBtn.classList.remove("hidden");
       submitBtn.disabled = qState.selectedOrigKeys.length === 0;
@@ -2008,7 +2327,15 @@
       .join("、");
 
     const banner = document.getElementById("quizResultBanner");
-    if (qState.isCorrect) {
+    const isRecite = Boolean(quizSession && quizSession.mode === "recite");
+    const isReview = Boolean(quizSession && quizSession.mode === "review");
+    if (isRecite) {
+      banner.className = "result-banner recite";
+      banner.textContent = `📖 背题模式 · 正确答案：${displayAnswers}（不计作答次数、不改动掌握度，可放心速览记忆）`;
+    } else if (isReview && !qState.submitted) {
+      banner.className = "result-banner recite";
+      banner.textContent = `本题未作答 · 正确答案：${displayAnswers}`;
+    } else if (qState.isCorrect) {
       banner.className = "result-banner ok";
       banner.textContent = `回答正确！正确答案：${displayAnswers}（当前状态：${statusLabel(prog.status)} · 连续答对 ${prog.streak} 次 · ${formatRelativeNext(prog.nextReviewAt)}）`;
     } else {
@@ -2033,6 +2360,19 @@
     const _v2MappedAnalysis = remapOptionLettersInText(_v2RawAnalysis, _v2KeyMap);
     let _v2AnyRemapped = _v2MappedAnalysis !== _v2RawAnalysis;
     document.getElementById("expAnalysis").textContent = _v2MappedAnalysis;
+
+    const conflictEl = document.getElementById("quizConflictNotice");
+    if (conflictEl) {
+      if (q.editionConflict) {
+        const mappedConflict = remapOptionLettersInText(q.editionConflict, _v2KeyMap);
+        if (mappedConflict !== q.editionConflict) _v2AnyRemapped = true;
+        conflictEl.textContent = `⚠ ${mappedConflict}`;
+        conflictEl.classList.remove("hidden");
+      } else {
+        conflictEl.classList.add("hidden");
+        conflictEl.textContent = "";
+      }
+    }
 
     const compWrap = document.getElementById("expCompareWrap");
     if (q.comparison) {
@@ -2098,6 +2438,12 @@
       scrollQuizArenaTop();
     } else if (quizSession.mode === "exam") {
       gradeAndSubmitExam({ force: false });
+    } else if (quizSession.mode === "recite") {
+      clearSavedQuizSession();
+      resetQuizToSetup();
+      showToast("本轮逐题背题已完成！");
+    } else if (quizSession.mode === "review") {
+      showQuizSummary();
     } else {
       quizSession.finished = true;
       clearSavedQuizSession();
@@ -2107,27 +2453,36 @@
 
   function showQuizSummary() {
     stopExamTimer();
-    syncV2ImmersiveState();
+    if (quizSession && !quizSession.durationMs) {
+      const originIsExam = quizSession.originMode === "exam";
+      quizSession.durationMs = originIsExam && quizSession.totalSec
+        ? Math.max(1000, (quizSession.totalSec - (quizSession.remainingSec || 0)) * 1000)
+        : Math.max(1000, Date.now() - (quizSession.startedAt || Date.now()));
+    }
     const qs = quizSession.questions;
     const total = qs.length;
-    const answered = qs.filter((q) => q.submitted);
+    const answeredEntries = qs.map((qState, idx) => ({ qState, origIdx: idx })).filter((x) => x.qState.submitted);
+    const answered = answeredEntries.map((x) => x.qState);
     const rightCount = answered.filter((q) => q.isCorrect).length;
     const wrongList = answered.filter((q) => !q.isCorrect);
     const rate = answered.length ? Math.round((rightCount / answered.length) * 100) : 0;
+    const usedText = formatDurationZh(quizSession.durationMs);
 
     document.getElementById("quizArena").classList.add("hidden");
     document.getElementById("quizSummary").classList.remove("hidden");
+    syncV2ImmersiveState();
 
     document.getElementById("summaryScoreRing").textContent = `${rate}%`;
     document.getElementById("summaryTitle").textContent =
       rate >= 85 ? "掌握很扎实！" : rate >= 60 ? "有进步，重点复盘错题" : "暴露出薄弱点了，正好趁热攻破";
     document.getElementById("summarySubtitle").textContent =
-      `本次完成 ${answered.length} / ${total} 题，答对 ${rightCount} 题，答错 ${wrongList.length} 题。`;
+      `本次完成 ${answered.length} / ${total} 题，答对 ${rightCount} 题，答错 ${wrongList.length} 题 · 本次用时 ${usedText}。`;
 
     document.getElementById("summaryStats").innerHTML = `
       <div class="stat-card"><div class="stat-label">答对题数</div><div class="stat-value is-green">${rightCount}</div></div>
       <div class="stat-card"><div class="stat-label">答错题数</div><div class="stat-value is-red">${wrongList.length}</div></div>
       <div class="stat-card"><div class="stat-label">本次正确率</div><div class="stat-value is-accent">${rate}%</div></div>
+      <div class="stat-card"><div class="stat-label">本次用时</div><div class="stat-value">${escapeHtml(usedText)}</div></div>
     `;
 
     const diagEl = document.getElementById("summaryChapterDiag");
@@ -2157,8 +2512,15 @@
     retryBtn.classList.toggle("hidden", wrongList.length === 0);
     retryBtn.onclick = () => startQuizSession(wrongList.map((w) => w.item), { mode: "practice", label: "错题重做" });
 
-    document.getElementById("summaryReviewList").innerHTML = answered
-      .map((qState, idx) => {
+    const reviewAllBtn = document.getElementById("btnReviewSession");
+    if (reviewAllBtn) {
+      const firstWrongEntry = answeredEntries.find((x) => !x.qState.isCorrect);
+      reviewAllBtn.textContent = firstWrongEntry ? "逐题回顾（从首错题）" : "逐题回顾";
+      reviewAllBtn.onclick = () => enterSessionReview(firstWrongEntry ? firstWrongEntry.origIdx : 0);
+    }
+
+    document.getElementById("summaryReviewList").innerHTML = answeredEntries
+      .map(({ qState, origIdx }, idx) => {
         const q = qState.item;
         const ansSet = new Set(q.answer || []);
         const ansTexts = formatSummaryOptions(qState, ansSet);
@@ -2168,20 +2530,31 @@
             <div class="review-row-head">
               <div class="bank-item-badges">
                 <span class="pill ${qState.isCorrect ? "badge-green" : "badge-red"}">${qState.isCorrect ? "答对" : "答错"}</span>
+                <span class="pill pill-outline">${escapeHtml(itemExamTypeLabel(q))}</span>
                 <span class="pill pill-muted">${escapeHtml(q.chapter)}</span>
               </div>
-              <button type="button" class="btn btn-outline btn-sm btn-star${starred ? " is-starred" : ""}" data-summary-star="${escapeHtml(q.id)}">
-                <span class="star-icon" aria-hidden="true">${starred ? "★" : "☆"}</span>
-                <span class="star-text">${starred ? "已收藏" : "收藏"}</span>
-              </button>
+              <div class="review-row-actions">
+                <button type="button" class="btn btn-outline btn-sm" data-summary-review="${origIdx}">查看原题 →</button>
+                <button type="button" class="btn btn-outline btn-sm btn-star${starred ? " is-starred" : ""}" data-summary-star="${escapeHtml(q.id)}">
+                  <span class="star-icon" aria-hidden="true">${starred ? "★" : "☆"}</span>
+                  <span class="star-text">${starred ? "已收藏" : "收藏"}</span>
+                </button>
+              </div>
             </div>
-            <div style="font-weight:600;margin-bottom:4px">${idx + 1}. ${escapeHtml(q.stem)}</div>
+            <div class="review-row-stem" data-summary-review="${origIdx}" title="点击进入单题回顾卡片">${idx + 1}. ${escapeHtml(q.stem)}</div>
             ${!qState.isCorrect ? `<div class="small" style="color:var(--red);margin-bottom:2px">你的作答：${escapeHtml(formatSummaryOptions(qState, new Set(qState.selectedOrigKeys || [])) || "未作答")}</div>` : ""}
             <div class="small muted">正确答案：${escapeHtml(ansTexts)}</div>
           </div>
         `;
       })
       .join("");
+
+    document.getElementById("summaryReviewList").querySelectorAll("[data-summary-review]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const targetIdx = parseInt(el.dataset.summaryReview, 10);
+        if (!Number.isNaN(targetIdx)) enterSessionReview(targetIdx);
+      });
+    });
 
     document.getElementById("summaryReviewList").querySelectorAll("[data-summary-star]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -2724,6 +3097,7 @@
           ? `
             ${optionsPreviewHtml}
             <div><strong>答案：</strong>${escapeHtml((item.answer || []).join("、"))}</div>
+            ${item.editionConflict ? `<div class="conflict-notice" style="margin:6px 0">⚠ ${escapeHtml(item.editionConflict)}</div>` : ""}
             <div style="margin-top:4px"><strong>解析：</strong>${highlightText(item.analysis, terms)}</div>
             ${item.comparison ? `<div style="margin-top:4px"><strong>易混对比：</strong>${highlightText(item.comparison, terms)}</div>` : ""}
             ${item.mnemonic ? `<div style="margin-top:4px"><strong>速记口诀：</strong>${highlightText(item.mnemonic, terms)}</div>` : ""}
@@ -2735,17 +3109,19 @@
             ${item.comparison ? `<div style="margin-top:4px"><strong>对比与口诀：</strong>${highlightText(item.comparison, terms)}</div>` : ""}
           `;
 
-        const tagChipsHtml = (item.tags || [])
-          .slice(0, 4)
+        const tagChipsHtml = getKnowledgeTags(item)
+          .slice(0, 3)
           .map((t) => `<button type="button" class="tag-chip clickable" data-tag-search="${escapeHtml(t)}" title="点击搜索「${escapeHtml(t)}」"># ${escapeHtml(t)}</button>`)
           .join("");
 
         const starred = isStarred(item.id);
+        const edInfo = isChoice ? itemEditionBadgeInfo(item) : null;
         return `
           <article class="bank-item" data-id="${escapeHtml(item.id)}">
             <div class="bank-item-top">
               <div class="bank-item-badges">
                 <span class="pill ${isChoice ? "pill-teal" : "badge-green"}">${isChoice ? itemExamTypeLabel(item) : "速记卡"}</span>
+                ${edInfo ? `<span class="pill ${edInfo.bankCls}">${escapeHtml(edInfo.short)}</span>` : ""}
                 <span class="pill pill-muted">${escapeHtml(item.chapter || "未分类")}</span>
                 <span class="status-dot-label status-${p.status}">${statusLabel(p.status)}</span>
                 ${starred ? `<span class="tag-chip" style="color:var(--amber);border-color:color-mix(in srgb, var(--amber) 45%, transparent);background:var(--amber-soft)">★ 已收藏</span>` : ""}
@@ -3506,6 +3882,27 @@
       }, { passive: true });
     }
     document.getElementById("btnStartQuiz").addEventListener("click", () => startQuizSession());
+    const startReciteBtn = document.getElementById("btnStartRecite");
+    if (startReciteBtn) {
+      startReciteBtn.addEventListener("click", () => {
+        const ch = document.getElementById("quizChapter").value;
+        const st = document.getElementById("quizSubtype").value;
+        const label = `${ch === "ALL" ? "全库" : ch} · ${subtypeFilterLabel(st)}（逐题背题）`;
+        startQuizSession(null, { mode: "recite", label, shuffleOptions: false });
+      });
+    }
+    const openSheetBtn = document.getElementById("btnOpenAnswerSheet");
+    if (openSheetBtn) openSheetBtn.addEventListener("click", openAnswerSheetModal);
+    const closeSheetBtn = document.getElementById("btnCloseAnswerSheet");
+    if (closeSheetBtn) closeSheetBtn.addEventListener("click", closeAnswerSheetModal);
+    const sheetModalEl = document.getElementById("answerSheetModal");
+    if (sheetModalEl) {
+      sheetModalEl.addEventListener("click", (e) => {
+        if (e.target.id === "answerSheetModal") closeAnswerSheetModal();
+      });
+    }
+    const backSummaryBtn = document.getElementById("btnBackToSummary");
+    if (backSummaryBtn) backSummaryBtn.addEventListener("click", showQuizSummary);
     document.getElementById("btnPrevQuestion").addEventListener("click", prevQuizQuestion);
     document.getElementById("btnSubmitAnswer").addEventListener("click", submitCurrentAnswer);
     document.getElementById("btnNextQuestion").addEventListener("click", nextQuizQuestion);
@@ -3533,6 +3930,12 @@
           clearSavedQuizSession();
           resetQuizToSetup();
         }
+        return;
+      }
+      if (quizSession && quizSession.mode === "recite") {
+        clearSavedQuizSession();
+        resetQuizToSetup();
+        showToast("已退出背题模式");
         return;
       }
       if (quizSession && quizSession.questions.some((q) => q.submitted)) {
@@ -3673,6 +4076,7 @@
     document.getElementById("btnResetAllProgress").addEventListener("click", () => {
       if (!confirm("确定清空本机所有刷题记录、掌握度和复习计划吗？（题库本身不会删除）")) return;
       state.progress = {};
+      state.daily = {};
       saveState({ skipCloud: true });
       renderDashboard();
       renderBankList();
@@ -3694,11 +4098,13 @@
       const modalOpen = !document.getElementById("editorModal").classList.contains("hidden");
       const syncOpen = !document.getElementById("syncModal").classList.contains("hidden");
       const cloudOpen = !document.getElementById("cloudSyncModal").classList.contains("hidden");
-      if (modalOpen || syncOpen || cloudOpen) {
+      const sheetOpen = document.getElementById("answerSheetModal") && !document.getElementById("answerSheetModal").classList.contains("hidden");
+      if (modalOpen || syncOpen || cloudOpen || sheetOpen) {
         if (e.key === "Escape") {
           closeEditorModal();
           closeSyncModal();
           closeCloudSyncModal();
+          closeAnswerSheetModal();
         }
         return;
       }
@@ -3709,21 +4115,29 @@
       // 选择题答题快捷键
       if (currentView === "quiz" && quizSession && !document.getElementById("quizArena").classList.contains("hidden")) {
         const qState = quizSession.questions[quizSession.index];
+        const isRecite = quizSession.mode === "recite";
+        const isReview = quizSession.mode === "review";
+        const isExam = quizSession.mode === "exam";
+        const isLocked = isRecite || isReview || (!isExam && qState.submitted);
         const isMulti = qState.item.subtype === "multiple" || (qState.item.answer && qState.item.answer.length > 1);
-        if (["1", "2", "3", "4", "5"].includes(e.key) && !qState.submitted) {
-          const idx = parseInt(e.key, 10) - 1;
-          if (qState.renderedOptions[idx]) {
+        const upperKey = String(e.key || "").toUpperCase();
+        const optIdx = ["1", "2", "3", "4", "5"].includes(e.key)
+          ? parseInt(e.key, 10) - 1
+          : ["A", "B", "C", "D", "E"].indexOf(upperKey);
+        if (optIdx >= 0 && !isLocked && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          if (qState.renderedOptions[optIdx]) {
             e.preventDefault();
-            toggleQuizOption(qState.renderedOptions[idx].origKey, isMulti);
+            toggleQuizOption(qState.renderedOptions[optIdx].origKey, isMulti);
           }
         } else if (e.key === "Enter") {
           e.preventDefault();
-          if (!qState.submitted && qState.selectedOrigKeys.length > 0) submitCurrentAnswer();
+          if (isRecite || isReview || isExam) nextQuizQuestion();
+          else if (!qState.submitted && qState.selectedOrigKeys.length > 0) submitCurrentAnswer();
           else if (qState.submitted) nextQuizQuestion();
         } else if (e.key === "ArrowLeft") {
           e.preventDefault();
           prevQuizQuestion();
-        } else if (e.key === "ArrowRight" && qState.submitted) {
+        } else if (e.key === "ArrowRight" && (isRecite || isReview || isExam || qState.submitted)) {
           e.preventDefault();
           nextQuizQuestion();
         } else if (e.key === "s" || e.key === "S") {

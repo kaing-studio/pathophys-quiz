@@ -2689,47 +2689,43 @@ textarea {
 /* === KAING_UI_V2_END === */
 
 
-/* ==================== 病理生理学专属：小绿本三态版本切换栏 ==================== */
-.edition-bar {
-  margin-top: 14px;
-  padding: 11px 15px;
+/* ==================== 病理生理学专属：总览合体筛选卡（版本 + 题型） ==================== */
+.filter-dock {
+  margin-top: 12px;
+  padding: 6px 14px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
+}
+
+.filter-dock-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 10px 12px;
+  padding: 6px 0;
   flex-wrap: wrap;
-  gap: 10px 16px;
 }
 
-.edition-bar-head {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 8px;
+.filter-dock-row + .filter-dock-row {
+  border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
 }
 
-.edition-bar-title {
-  font-size: 0.9rem;
+.filter-dock-label {
+  font-size: 0.78rem;
   font-weight: 700;
-  color: var(--text);
+  color: var(--text-muted);
   white-space: nowrap;
-}
-
-.edition-bar-hint {
-  font-size: 0.8rem;
-  line-height: 1.4;
+  min-width: 30px;
 }
 
 .edition-pills {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   background: var(--surface-soft);
-  padding: 4px;
-  border-radius: 10px;
+  padding: 3px;
+  border-radius: 9px;
   border: 1px solid var(--border);
 }
 
@@ -2737,9 +2733,9 @@ textarea {
   border: none;
   background: transparent;
   color: var(--text-secondary);
-  padding: 6px 12px;
-  border-radius: 7px;
-  font-size: 0.86rem;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;
@@ -2761,9 +2757,9 @@ textarea {
 }
 
 .edition-pill .ep-cnt {
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-weight: 700;
-  padding: 1px 6px;
+  padding: 0 5px;
   border-radius: 999px;
   background: var(--surface);
   color: var(--text-muted);
@@ -2776,80 +2772,6 @@ textarea {
   border-color: transparent;
 }
 
-@media (max-width: 640px) {
-  .edition-bar {
-    margin-top: 10px;
-    padding: 10px 11px;
-    gap: 8px;
-    max-width: 100%;
-    overflow: hidden;
-  }
-  .edition-bar-head {
-    width: 100%;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-  }
-  .edition-bar-hint {
-    font-size: 0.74rem;
-    white-space: normal;
-  }
-  .edition-pills {
-    width: 100%;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 4px;
-    padding: 3px;
-  }
-  .edition-pill {
-    min-width: 0;
-    flex-direction: column;
-    justify-content: center;
-    padding: 6px 3px;
-    font-size: 0.76rem;
-    line-height: 1.25;
-    gap: 2px;
-  }
-  .edition-pill .ep-cnt {
-    font-size: 0.68rem;
-    padding: 0 5px;
-  }
-}
-
-/* ==================== 病理生理学专属：按题型专项筛选条 ==================== */
-.qtype-bar {
-  margin-top: 10px;
-  padding: 10px 15px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-sm);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px 16px;
-}
-
-.qtype-bar-head {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.qtype-bar-title {
-  font-size: 0.88rem;
-  font-weight: 700;
-  color: var(--text);
-  white-space: nowrap;
-}
-
-.qtype-bar-hint {
-  font-size: 0.79rem;
-  line-height: 1.4;
-}
-
 .qtype-pills {
   display: inline-flex;
   align-items: center;
@@ -2859,24 +2781,24 @@ textarea {
 
 .qtype-pill {
   border: 1px solid var(--border);
-  background: var(--surface-soft);
+  background: transparent;
   color: var(--text-secondary);
-  padding: 5px 11px;
-  border-radius: 8px;
-  font-size: 0.84rem;
+  padding: 4px 10px;
+  border-radius: 7px;
+  font-size: 0.81rem;
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 5px;
   white-space: nowrap;
-  transition: background 0.16s, color 0.16s, border-color 0.16s, box-shadow 0.16s;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
 
 .qtype-pill:hover {
   color: var(--accent);
   border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
 }
 
 .qtype-pill.active {
@@ -2887,39 +2809,37 @@ textarea {
 }
 
 .qtype-pill.is-empty {
-  opacity: 0.52;
+  opacity: 0.48;
 }
 
 .qtype-pill .qt-cnt {
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 700;
-  padding: 1px 6px;
+  padding: 0 5px;
   border-radius: 999px;
-  background: var(--surface);
+  background: var(--surface-soft);
   color: var(--text-muted);
-  border: 1px solid var(--border);
 }
 
 .qtype-pill.active .qt-cnt {
   background: rgba(255, 255, 255, 0.22);
   color: #ffffff;
-  border-color: transparent;
 }
 
 .quiz-subtype-strip {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 12px;
+  gap: 8px 10px;
   margin-bottom: 14px;
-  padding: 9px 12px;
+  padding: 8px 11px;
   background: var(--surface-soft);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
 }
 
 .quiz-subtype-label {
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 700;
   color: var(--text-secondary);
   white-space: nowrap;
@@ -2942,22 +2862,38 @@ textarea {
 }
 
 @media (max-width: 640px) {
-  .qtype-bar {
-    margin-top: 8px;
-    padding: 9px 11px;
-    gap: 8px;
-    max-width: 100%;
-    overflow: hidden;
+  .filter-dock {
+    margin-top: 10px;
+    padding: 4px 10px;
   }
-  .qtype-bar-head {
-    width: 100%;
+  .filter-dock-row {
     flex-direction: column;
     align-items: flex-start;
+    gap: 5px;
+    padding: 7px 0;
+  }
+  .filter-dock-label {
+    font-size: 0.72rem;
+  }
+  .edition-pills {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+    padding: 3px;
+  }
+  .edition-pill {
+    min-width: 0;
+    flex-direction: column;
+    justify-content: center;
+    padding: 5px 2px;
+    font-size: 0.74rem;
+    line-height: 1.25;
     gap: 2px;
   }
-  .qtype-bar-hint {
-    font-size: 0.73rem;
-    white-space: normal;
+  .edition-pill .ep-cnt {
+    font-size: 0.66rem;
+    padding: 0 5px;
   }
   .qtype-pills {
     width: 100%;
@@ -2965,17 +2901,17 @@ textarea {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 5px;
   }
-  .qtype-bar .qtype-pill {
+  .filter-dock .qtype-pill {
     min-width: 0;
     justify-content: space-between;
-    padding: 6px 7px;
+    padding: 5px 7px;
     font-size: 0.73rem;
     line-height: 1.25;
     gap: 3px;
     letter-spacing: -0.01em;
     overflow: hidden;
   }
-  .qtype-bar .qtype-pill .qt-cnt,
+  .filter-dock .qtype-pill .qt-cnt,
   .quiz-subtype-pill-list .qtype-pill .qt-cnt {
     font-size: 0.65rem;
     padding: 0 5px;
@@ -3026,5 +2962,423 @@ textarea {
   .quiz-subtype-pill-list .qtype-pill .qt-cnt {
     font-size: 0.62rem;
     padding: 0 4px;
+  }
+}
+
+/* ==================== 病理生理学专属：六项刷题体验升级样式 ==================== */
+/* 1. A3/A4 共用病例框视觉分层 */
+.shared-case-box {
+  margin: 0 0 14px;
+  padding: 12px 15px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+}
+
+.shared-case-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: 0.03em;
+  margin-bottom: 5px;
+}
+
+.shared-case-text {
+  font-size: 0.92rem;
+  line-height: 1.72;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+}
+
+/* 2. 版本出处徽标（两版共有母题 / 第3版 / 第2版）与背题/回顾模式徽标 */
+.pill-ed-common {
+  background: color-mix(in srgb, var(--green) 14%, var(--surface));
+  color: var(--green);
+  border: 1px solid color-mix(in srgb, var(--green) 32%, transparent);
+}
+
+.pill-ed-3 {
+  background: color-mix(in srgb, #3b63d6 11%, var(--surface));
+  color: #3558be;
+  border: 1px solid color-mix(in srgb, #3b63d6 26%, transparent);
+}
+
+[data-theme="dark"] .pill-ed-3 {
+  color: #9bb8ff;
+}
+
+.pill-ed-2 {
+  background: color-mix(in srgb, #7453c8 12%, var(--surface));
+  color: #6a49be;
+  border: 1px solid color-mix(in srgb, #7453c8 26%, transparent);
+}
+
+[data-theme="dark"] .pill-ed-2 {
+  color: #c2b0ff;
+}
+
+.pill-mode-recite {
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+}
+
+.pill-mode-review {
+  background: color-mix(in srgb, var(--amber) 14%, var(--surface));
+  color: var(--amber);
+  border: 1px solid color-mix(in srgb, var(--amber) 34%, transparent);
+}
+
+.result-banner.recite {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+/* 3. 两版原书答案冲突防坑警示条 */
+.conflict-notice {
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--amber) 13%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--amber) 38%, transparent);
+  color: var(--amber);
+  font-size: 0.84rem;
+  line-height: 1.62;
+  font-weight: 500;
+}
+
+/* 4. 今日已刷战绩微条（总览 Hero 环内） */
+.hero-ring-today {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  border-radius: 999px;
+  padding: 1px 8px;
+  white-space: nowrap;
+}
+
+/* 5. 总览章节行醒目「📖 背题」新功能按钮（兼顾辨识度与整洁呼吸感） */
+.section-head-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.new-feature-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #9a5b04;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--amber) 20%, var(--surface)), color-mix(in srgb, var(--accent) 12%, var(--surface)));
+  border: 1px solid color-mix(in srgb, var(--amber) 42%, transparent);
+}
+
+[data-theme="dark"] .new-feature-pill {
+  color: #f6c46a;
+}
+
+.btn-recite-featured {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border));
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.btn-recite-featured:hover {
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  border-color: var(--accent);
+}
+
+.new-corner-tag {
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--amber);
+  color: #ffffff;
+  line-height: 1.25;
+}
+
+.chapter-row-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.chapter-recite-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--border));
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  color: var(--accent);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  line-height: 1.35;
+  white-space: nowrap;
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--accent) 12%, transparent);
+  transition: background 0.15s, color 0.15s, border-color 0.15s, transform 0.15s, box-shadow 0.15s;
+}
+
+.chapter-recite-link .recite-ico {
+  font-size: 0.76rem;
+  line-height: 1;
+}
+
+.chapter-recite-link .recite-new-badge {
+  margin-left: 1px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--amber);
+  color: #ffffff;
+  font-size: 0.64rem;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.chapter-recite-link:hover {
+  color: #ffffff;
+  background: var(--accent);
+  border-color: var(--accent);
+  transform: translateY(-1px);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.chapter-recite-link:hover .recite-new-badge {
+  background: #ffffff;
+  color: var(--accent);
+}
+
+/* 5b. 答题顶栏极简眉标瘦身（消除多排胶囊堆叠） */
+.arena-bar.is-slim {
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.arena-progress-info.is-meta-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+}
+
+.arena-idx {
+  font-weight: 800;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.meta-sep {
+  color: var(--border-strong, var(--border));
+  user-select: none;
+}
+
+.arena-chapter {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.arena-qtype {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.arena-qtype.is-multi {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.arena-edition.is-common {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--green) 13%, var(--surface));
+  color: var(--green);
+}
+
+.arena-edition.is-subtle {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.arena-mode-tag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+
+.arena-mode-tag.is-recite {
+  background: color-mix(in srgb, var(--accent) 11%, var(--surface));
+  color: var(--accent);
+}
+
+.arena-mode-tag.is-review {
+  background: color-mix(in srgb, var(--amber) 14%, var(--surface));
+  color: var(--amber);
+}
+
+.arena-ico-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.question-tags-foot {
+  margin: 12px 0 6px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
+/* 6. 全模式通用答题卡弹窗 */
+.answer-sheet-modal {
+  max-width: 560px;
+}
+
+.sheet-modal-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-bottom: 12px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.lg-dot {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  margin-right: 4px;
+  vertical-align: -1px;
+  border: 1px solid var(--border);
+}
+
+.lg-dot.is-ok { background: color-mix(in srgb, var(--green) 20%, var(--surface)); border-color: var(--green); }
+.lg-dot.is-err { background: color-mix(in srgb, var(--red) 18%, var(--surface)); border-color: var(--red); }
+.lg-dot.is-ans { background: var(--accent-soft); border-color: var(--accent); }
+.lg-dot.is-cur { background: var(--accent); border-color: var(--accent); }
+.lg-dot.is-idle { background: var(--surface-soft); border-color: var(--border); }
+
+.sheet-cell.is-correct {
+  background: color-mix(in srgb, var(--green) 16%, var(--surface));
+  border-color: color-mix(in srgb, var(--green) 48%, transparent);
+  color: var(--green);
+}
+
+.sheet-cell.is-wrong {
+  background: color-mix(in srgb, var(--red) 15%, var(--surface));
+  border-color: color-mix(in srgb, var(--red) 45%, transparent);
+  color: var(--red);
+}
+
+.sheet-cell.is-current {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.sheet-modal-summary {
+  margin-top: 12px;
+  text-align: center;
+}
+
+/* 7. 交卷报告「查看原题」与 4 格统计优化 */
+.summary-stats {
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+
+.review-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.review-row-stem {
+  font-weight: 600;
+  margin-bottom: 4px;
+  cursor: pointer;
+  transition: color 0.14s;
+}
+
+.review-row-stem:hover {
+  color: var(--accent);
+}
+
+/* 8. 手机端答题沉浸模式：自动隐藏固定底栏，把可视空间还给题目与解析 */
+@media (max-width: 640px) {
+  body.is-quizzing .main-nav {
+    display: none !important;
+  }
+  body.is-quizzing .container {
+    padding-bottom: calc(22px + env(safe-area-inset-bottom));
+  }
+  .shared-case-box {
+    padding: 10px 12px;
+    margin-bottom: 11px;
+  }
+  .shared-case-text {
+    font-size: 0.86rem;
+    line-height: 1.65;
+  }
+  .chapter-row-top {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .chapter-row-right {
+    gap: 6px;
+  }
+  .chapter-recite-link {
+    padding: 3px 9px;
+    font-size: 0.75rem;
+  }
+  .arena-bar.is-slim {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .arena-progress-info.is-meta-line {
+    font-size: 0.78rem;
+    gap: 2px 5px;
+    min-width: 0;
+  }
+  .arena-actions {
+    flex-shrink: 0;
+    gap: 4px;
+  }
+  .arena-ico-btn {
+    padding: 5px 8px;
+  }
+  .arena-ico-btn .ico-label {
+    display: none;
   }
 }
