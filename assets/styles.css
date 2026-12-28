@@ -2722,6 +2722,7 @@ textarea {
 .edition-pills {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 4px;
   background: var(--surface-soft);
   padding: 3px;
@@ -2878,22 +2879,24 @@ textarea {
   .edition-pills {
     width: 100%;
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 3px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
     padding: 3px;
   }
   .edition-pill {
     min-width: 0;
-    flex-direction: column;
-    justify-content: center;
-    padding: 5px 2px;
+    min-height: 34px;
+    flex-direction: row;
+    justify-content: space-between;
+    padding: 5px 8px;
     font-size: 0.74rem;
     line-height: 1.25;
-    gap: 2px;
+    gap: 4px;
   }
   .edition-pill .ep-cnt {
     font-size: 0.66rem;
     padding: 0 5px;
+    flex-shrink: 0;
   }
   .qtype-pills {
     width: 100%;
@@ -3016,6 +3019,16 @@ textarea {
 
 [data-theme="dark"] .pill-ed-2 {
   color: #c2b0ff;
+}
+
+.pill-ed-ykt {
+  background: color-mix(in srgb, #2f6b53 12%, var(--surface));
+  color: #265b45;
+  border: 1px solid color-mix(in srgb, #2f6b53 28%, transparent);
+}
+
+[data-theme="dark"] .pill-ed-ykt {
+  color: #7ed0ad;
 }
 
 .pill-mode-recite {
@@ -3218,6 +3231,19 @@ textarea {
   border-radius: 999px;
   background: color-mix(in srgb, var(--green) 13%, var(--surface));
   color: var(--green);
+}
+
+.arena-edition.is-ykt {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #2f6b53 13%, var(--surface));
+  color: #265b45;
+}
+
+[data-theme="dark"] .arena-edition.is-ykt {
+  color: #7ed0ad;
 }
 
 .arena-edition.is-subtle {

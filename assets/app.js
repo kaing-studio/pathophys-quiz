@@ -23,7 +23,7 @@
       customItems: [],  // 网页新增或覆盖的题目
       deletedIds: [],   // 已删除的题目 id
       hideSamples: false,
-      editionScope: "both", // "both" | "ed3" | "ed2"
+      editionScope: "both", // "both" | "ed3" | "ed2" | "ykt"
       daily: {},            // "YYYY-MM-DD" -> { total, correct }
       theme: "light",
       cloudSync: {
@@ -117,14 +117,19 @@
     const tags = Array.isArray(item.tags) ? item.tags : [];
     const hasEd3 = tags.includes("人卫第3版");
     const hasEd2 = tags.includes("人卫第2版");
-    if (!hasEd3 && !hasEd2) return true; // 用户手动录入的新题在各版本下均可见
-    return scope === "ed3" ? hasEd3 : hasEd2;
+    const hasYkt = tags.includes("雨课堂");
+    if (!hasEd3 && !hasEd2 && !hasYkt) return true; // 用户手动录入的新题在各版本下均可见
+    if (scope === "ed3") return hasEd3;
+    if (scope === "ed2") return hasEd2;
+    if (scope === "ykt") return hasYkt;
+    return true;
   }
 
   function editionScopeLabel(scope) {
     if (scope === "ed3") return "仅第 3 版小绿本";
     if (scope === "ed2") return "仅第 2 版小绿本";
-    return "两版合并去重";
+    if (scope === "ykt") return "仅雨课堂题库";
+    return "全部合并去重";
   }
 
   function getAllItems(includeHiddenSamples = false) {
@@ -153,18 +158,21 @@
   }
 
   function syncEditionControls() {
-    const scope = ["both", "ed3", "ed2"].includes(state.editionScope) ? state.editionScope : "both";
+    const scope = ["both", "ed3", "ed2", "ykt"].includes(state.editionScope) ? state.editionScope : "both";
     const allItems = getAllItems(true);
     const cntBoth = allItems.length;
     const cntEd3 = allItems.filter((it) => itemMatchesEdition(it, "ed3")).length;
     const cntEd2 = allItems.filter((it) => itemMatchesEdition(it, "ed2")).length;
+    const cntYkt = allItems.filter((it) => itemMatchesEdition(it, "ykt")).length;
 
     const elBoth = document.getElementById("cntEdBoth");
     const elEd3 = document.getElementById("cntEd3");
     const elEd2 = document.getElementById("cntEd2");
+    const elYkt = document.getElementById("cntEdYkt");
     if (elBoth) elBoth.textContent = cntBoth;
     if (elEd3) elEd3.textContent = cntEd3;
     if (elEd2) elEd2.textContent = cntEd2;
+    if (elYkt) elYkt.textContent = cntYkt;
 
     document.querySelectorAll("#editionSwitchBar .edition-pill").forEach((btn) => {
       const active = btn.dataset.edition === scope;
@@ -175,39 +183,48 @@
     const quizEd = document.getElementById("quizEdition");
     if (quizEd) {
       quizEd.value = scope;
-      if (quizEd.options.length >= 3) {
-        quizEd.options[0].textContent = `两版合并去重（${cntBoth} 题）`;
+      if (quizEd.options.length >= 4) {
+        quizEd.options[0].textContent = `全部合并去重（${cntBoth} 题）`;
         quizEd.options[1].textContent = `仅第 3 版小绿本（${cntEd3} 题）`;
         quizEd.options[2].textContent = `仅第 2 版小绿本（${cntEd2} 题）`;
+        quizEd.options[3].textContent = `仅雨课堂题库（${cntYkt} 题）`;
       }
     }
     const bankEd = document.getElementById("bankEditionFilter");
     if (bankEd) {
       bankEd.value = scope;
-      if (bankEd.options.length >= 3) {
-        bankEd.options[0].textContent = `两版合并（${cntBoth}）`;
+      if (bankEd.options.length >= 4) {
+        bankEd.options[0].textContent = `全部合并（${cntBoth}）`;
         bankEd.options[1].textContent = `仅第 3 版（${cntEd3}）`;
         bankEd.options[2].textContent = `仅第 2 版（${cntEd2}）`;
+        bankEd.options[3].textContent = `仅雨课堂（${cntYkt}）`;
       }
     }
 
     const hintEl = document.getElementById("editionBarHint");
     if (hintEl) {
-      if (scope === "ed3") hintEl.textContent = `已切至第 3 版小绿本（13 章共 ${cntEd3} 题，与第 2 版重合题共享进度）`;
+      if (scope === "ed3") hintEl.textContent = `已切至第 3 版小绿本（13 章共 ${cntEd3} 题，重合题共享进度）`;
       else if (scope === "ed2") hintEl.textContent = `已切至第 2 版小绿本（含 B 型配伍共 ${cntEd2} 题，重合题共享进度）`;
-      else hintEl.textContent = `两版合并去重共 ${cntBoth} 题（重合题共享进度，切换不重复刷）`;
+      else if (scope === "ykt") hintEl.textContent = `已切至雨课堂题库（12 章共 ${cntYkt} 题，已核正 9 处原卷错误答案，重合题共享进度）`;
+      else hintEl.textContent = `三源合并去重共 ${cntBoth} 题（人卫第 3/2 版 + 雨课堂，重合题共享进度）`;
     }
     syncSubtypeControls();
   }
 
   function setEditionScope(nextScope, silent = false) {
-    const valid = ["both", "ed3", "ed2"].includes(nextScope) ? nextScope : "both";
+    const valid = ["both", "ed3", "ed2", "ykt"].includes(nextScope) ? nextScope : "both";
     if (state.editionScope === valid && !silent) {
       syncEditionControls();
       return;
     }
     state.editionScope = valid;
     saveState({ skipCloud: true });
+    // 若切到不含多选题的版本且当前正筛选多选，自动平滑复位到全部题型
+    const qSubEl = document.getElementById("quizSubtype");
+    if (qSubEl && qSubEl.value === "multiple") {
+      const hasMulti = getAllItems().some((it) => it.kind === "choice" && getItemExamType(it) === "multiple");
+      if (!hasMulti) qSubEl.value = "ALL";
+    }
     syncEditionControls();
     populateChapterSelects();
     renderDashboard();
@@ -315,6 +332,8 @@
   const REDUNDANT_META_TAGS = new Set([
     "人卫第3版",
     "人卫第2版",
+    "雨课堂",
+    "多选题",
     "A1型题",
     "A2型题",
     "A3/A4型题",
@@ -335,8 +354,21 @@
     const tags = Array.isArray(item.tags) ? item.tags : [];
     const hasEd3 = eds.includes("ed3") || tags.includes("人卫第3版");
     const hasEd2 = eds.includes("ed2") || tags.includes("人卫第2版");
+    const hasYkt = eds.includes("ykt") || tags.includes("雨课堂");
+    if (hasEd3 && hasEd2 && hasYkt) {
+      return { text: "三源共有", short: "三源共有", cls: "is-common", bankCls: "pill-ed-common" };
+    }
     if (hasEd3 && hasEd2) {
       return { text: "两版共有", short: "两版共有", cls: "is-common", bankCls: "pill-ed-common" };
+    }
+    if (hasEd3 && hasYkt) {
+      return { text: "3版·雨课堂", short: "3版·雨课堂", cls: "is-common", bankCls: "pill-ed-common" };
+    }
+    if (hasEd2 && hasYkt) {
+      return { text: "2版·雨课堂", short: "2版·雨课堂", cls: "is-common", bankCls: "pill-ed-common" };
+    }
+    if (hasYkt) {
+      return { text: "雨课堂", short: "雨课堂", cls: "is-ykt", bankCls: "pill-ed-ykt" };
     }
     if (hasEd3) {
       return { text: "第3版", short: "第3版", cls: "is-subtle", bankCls: "pill-ed-3" };
@@ -433,16 +465,16 @@
     return map[subtype] || "选择题";
   }
 
-  // 病理生理学专属：精细题型判定（A1 / A2 / A3·A4 / B 型配伍 / 多选）
+  // 病理生理学专属：精细题型判定（多选 / B 型配伍 / A3·A4 / A2 / A1）
   function getItemExamType(item) {
     if (!item || item.kind !== "choice") return "";
+    if (item.subtype === "multiple" || (Array.isArray(item.answer) && item.answer.length > 1)) return "multiple";
     const tags = Array.isArray(item.tags) ? item.tags.map((t) => String(t || "").trim()) : [];
     const id = String(item.id || "");
     if (tags.includes("B型题") || id.startsWith("rw2b-")) return "b";
     if (tags.includes("A3/A4型题") || tags.includes("A3型题") || tags.includes("A4型题")) return "a34";
     if (tags.includes("A2型题")) return "a2";
     if (tags.includes("A1型题")) return "a1";
-    if (item.subtype === "multiple" || (Array.isArray(item.answer) && item.answer.length > 1)) return "multiple";
     if (item.subtype === "case") return "a2";
     return "a1";
   }
@@ -526,7 +558,7 @@
       const cnt = versionCounts[qt] || 0;
       btn.classList.toggle("is-empty", cnt === 0);
       if (qt === "b" && cnt === 0 && state.editionScope === "ed3") {
-        btn.title = "第 3 版小绿本不含 B 型配伍题，切换为「两版合并」或「仅第 2 版」可刷 136 题";
+        btn.title = "第 3 版小绿本不含 B 型配伍题，切换为「全部合并去重」「仅第 2 版」或「仅雨课堂」可刷 B 型题";
       } else {
         btn.title = `${subtypeFilterLabel(qt)}（当前版本共 ${cnt} 题）`;
       }
@@ -574,12 +606,17 @@
       a234b: "cntQzA234b",
       a1: "cntQzA1",
       b: "cntQzB",
-      a234: "cntQzA234"
+      a234: "cntQzA234",
+      multiple: "cntQzMultiple"
     };
     Object.entries(quizCountIds).forEach(([key, elId]) => {
       const el = document.getElementById(elId);
       if (el) el.textContent = quizCounts[key];
     });
+    const multiPillBtn = document.getElementById("btnQzMultiple");
+    if (multiPillBtn) {
+      multiPillBtn.classList.toggle("hidden", quizCounts.multiple === 0 && activeSubtype !== "multiple");
+    }
     document.querySelectorAll("#quizSubtypePills .qtype-pill").forEach((btn) => {
       const qt = btn.dataset.qtype;
       const isAct = qt === activeSubtype;
@@ -598,6 +635,7 @@
         "choice:a1": `仅刷 A1（${versionCounts.a1}）`,
         "choice:b": `仅刷 B 型题（${versionCounts.b}）`,
         "choice:a234": `仅刷 A2/A3/A4（${versionCounts.a234}）`,
+        "choice:multiple": `仅刷多选题（${versionCounts.multiple}）`,
         choice: `全部选择题（${scopedChoices.length}）`,
         flashcard: `速记卡（${scopedFlashcards.length}）`
       };
@@ -619,7 +657,7 @@
   // === KAING_UI_V2_HELPER_START ===
   const V2_SUBJECT_ID = "pathophys";
   const V2_SUBJECT_NAME = "病理生理学错题集";
-  const V2_SUBJECT_SOURCE = "人卫《病理生理学学习指导与习题集》第 3 版 13 章 + 第 2 版对应 A/B 型全题库（双源去重精校）";
+  const V2_SUBJECT_SOURCE = "人卫《病理生理学学习指导与习题集》第 3/2 版考纲 13 章 + 课程雨课堂 203 题（三源去重精校，含 9 题原卷勘误）";
   const V2_CLOUD_NS = "pp:";
   const NEG_CUE_RE = /(不包括|不属于|不正确|不恰当|不合适|不符合|不具有|不用于|不产生|不出现|不引起|不能|不可|不得|不会|错误的是|错误的说法|说法错误|叙述错误|描述错误|哪项错误|下列错误|除外|不是)/g;
   const INSTANT_JUDGE_KEY = "kaing_instant_judge_v1";
@@ -1983,7 +2021,7 @@
     const subtype = document.getElementById("quizSubtype").value;
     let emptyMsg = "当前筛选下暂无符合条件的选择题";
     if (matched.length === 0 && subtype === "b" && state.editionScope === "ed3") {
-      emptyMsg = "第 3 版小绿本不含 B 型题，请切换为「两版合并去重」或「仅第 2 版」";
+      emptyMsg = "第 3 版小绿本不含 B 型题，请切换为「全部合并去重」「仅第 2 版」或「仅雨课堂」";
     }
     document.getElementById("quizMatchPreview").textContent =
       matched.length > 0 ? `符合条件 ${matched.length} 题，本次抽取 ${actual} 题` : emptyMsg;
@@ -2081,7 +2119,7 @@
     if (edBadgeEl) {
       const edInfo = itemEditionBadgeInfo(q);
       if (edInfo) {
-        edBadgeEl.textContent = edInfo.cls === "is-common" ? edInfo.text : `· ${edInfo.text}`;
+        edBadgeEl.textContent = (edInfo.cls === "is-common" || edInfo.cls === "is-ykt") ? edInfo.text : `· ${edInfo.text}`;
         edBadgeEl.className = `arena-edition ${edInfo.cls}`;
       } else {
         edBadgeEl.className = "arena-edition hidden";
@@ -2366,9 +2404,8 @@
     const conflictEl = document.getElementById("quizConflictNotice");
     if (conflictEl) {
       if (q.editionConflict) {
-        const mappedConflict = remapOptionLettersInText(q.editionConflict, _v2KeyMap);
-        if (mappedConflict !== q.editionConflict) _v2AnyRemapped = true;
-        conflictEl.textContent = `⚠ ${mappedConflict}`;
+        // 原书/原卷答案勘误记录的是印刷原序号（可对照各选项右侧「原X」标），不做乱序字母替换以免语义自相矛盾
+        conflictEl.textContent = `⚠ ${q.editionConflict}`;
         conflictEl.classList.remove("hidden");
       } else {
         conflictEl.classList.add("hidden");
@@ -2991,7 +3028,7 @@
 
     const quizFilteredBtn = document.getElementById("btnQuizFiltered");
     if (quizFilteredBtn) {
-      const showQuizBtn = lastFilteredChoices.length > 0 && (rawKeyword || chapter !== "ALL" || status !== "ALL" || (kind !== "ALL" && kind !== "flashcard"));
+      const showQuizBtn = lastFilteredChoices.length > 0 && (rawKeyword || chapter !== "ALL" || status !== "ALL" || (kind !== "ALL" && kind !== "flashcard") || state.editionScope !== "both");
       quizFilteredBtn.classList.toggle("hidden", !showQuizBtn);
       quizFilteredBtn.textContent = `刷当前筛选的 ${lastFilteredChoices.length} 道选择题 →`;
     }
@@ -3640,7 +3677,7 @@
       applyTheme(state.theme === "dark" ? "light" : "dark");
     });
 
-    // 小绿本三态版本切换（总览胶囊 + 自测配置 + 错题本三处全局联动）
+    // 题库四态版本切换（总览胶囊 + 自测配置 + 错题本三处全局联动）
     document.querySelectorAll("#editionSwitchBar .edition-pill").forEach((btn) => {
       btn.addEventListener("click", () => setEditionScope(btn.dataset.edition));
     });
@@ -3661,7 +3698,7 @@
         const matchedCnt = scopedChoices.filter((i) => itemMatchesSubtypeFilter(i, qt)).length;
         if (matchedCnt === 0) {
           if (qt === "b" && state.editionScope === "ed3") {
-            showToast("第 3 版小绿本不含 B 型配伍题，请先切至「两版合并去重」或「仅第 2 版」");
+            showToast("第 3 版小绿本不含 B 型配伍题，请先切至「全部合并去重」「仅第 2 版」或「仅雨课堂」");
           } else {
             showToast(`当前版本下暂无「${subtypeFilterLabel(qt)}」题目`);
           }
