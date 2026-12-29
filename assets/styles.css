@@ -2883,6 +2883,9 @@ textarea {
     gap: 4px;
     padding: 3px;
   }
+  .edition-pill[data-edition="both"] {
+    grid-column: 1 / -1;
+  }
   .edition-pill {
     min-width: 0;
     min-height: 34px;
@@ -3029,6 +3032,16 @@ textarea {
 
 [data-theme="dark"] .pill-ed-ykt {
   color: #7ed0ad;
+}
+
+.pill-ed-rwtest {
+  background: color-mix(in srgb, #a35722 12%, var(--surface));
+  color: #8f4716;
+  border: 1px solid color-mix(in srgb, #a35722 28%, transparent);
+}
+
+[data-theme="dark"] .pill-ed-rwtest {
+  color: #f0ae78;
 }
 
 .pill-mode-recite {
@@ -3244,6 +3257,19 @@ textarea {
 
 [data-theme="dark"] .arena-edition.is-ykt {
   color: #7ed0ad;
+}
+
+.arena-edition.is-rwtest {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #a35722 13%, var(--surface));
+  color: #8f4716;
+}
+
+[data-theme="dark"] .arena-edition.is-rwtest {
+  color: #f0ae78;
 }
 
 .arena-edition.is-subtle {
